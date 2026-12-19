@@ -14,7 +14,24 @@ export interface BrainUI {
   busy(on: boolean): void
 }
 
-const ROOM_GAP_MS = 4000
+/** Time, as the Brain sees it. The browser clock in the app; a fake one in tests. */
+export interface Clock {
+  now(): number
+  after(ms: number, fn: () => void): () => void
+}
+
+/** Streams the model's reply to a request. HTTP in the app; scripted replies in tests. */
+export type OpsPort = (req: OpsRequest, onText: (chunk: string) => void) => Promise<void>
+
+export const browserClock: Clock = {
+  now: () => performance.now(),
+  after: (ms, fn) => {
+    const t = window.setTimeout(fn, ms)
+    return () => window.clearTimeout(t)
+  },
+}
+
+export const ROOM_GAP_MS = 4000
 const KEEP_SPEECH_MS = 10 * 60 * 1000
 
 interface Job {
@@ -34,18 +51,27 @@ export class Brain {
   private queue: Job[] = []
   private inFlight = false
   private lastRoomCall = 0
-  private timer?: number
+  private cancelTimer?: () => void
+  private clock: Clock
+  private ops: OpsPort
   /** Round-trip timings, for the status line. */
   lastCall = { firstLineMs: 0, totalMs: 0 }
 
-  constructor(private store: Store, private ui: BrainUI) {}
+  constructor(
+    private store: Store,
+    private ui: BrainUI,
+    deps: { clock?: Clock; ops?: OpsPort } = {},
+  ) {
+    this.clock = deps.clock ?? browserClock
+    this.ops = deps.ops ?? streamOps
+  }
 
   /** A finished phrase. source: room = everyone (intake); presenter = push-to-talk or typed with ">". */
   hear(p: Said, source: 'room' | 'presenter'): void {
     const text = p.text.trim()
     if (!text) return
     this.said.push(p)
-    const cutoff = performance.now() - KEEP_SPEECH_MS
+    const cutoff = this.clock.now() - KEEP_SPEECH_MS
     this.said = this.said.filter((s) => s.end > cutoff)
 
     const h = classify(text)
@@ -62,7 +88,7 @@ export class Brain {
 
     if (source === 'room' && this.ui.view() !== 'canvas') {
       this.roomPending.push(p)
-      this.schedule(Math.max(0, this.lastRoomCall + ROOM_GAP_MS - performance.now()))
+      this.schedule(Math.max(0, this.lastRoomCall + ROOM_GAP_MS - this.clock.now()))
     } else {
       this.enqueue({ kind: 'presenter', req: { mode: 'presenter', speech: text, earlier: this.recent() } })
     }
@@ -84,7 +110,7 @@ export class Brain {
   }
 
   private schedule(ms: number): void {
-    window.setTimeout(() => this.pump(), ms)
+    this.clock.after(ms, () => this.pump())
   }
 
   private enqueue(job: Job): void {
@@ -94,7 +120,7 @@ export class Brain {
 
   private pump(): void {
     if (this.inFlight) return
-    const now = performance.now()
+    const now = this.clock.now()
 
     // 1. Shapes whose speech window is ready.
     const board = this.store.board
@@ -128,8 +154,8 @@ export class Brain {
     if (this.roomPending.length) {
       const wait = this.lastRoomCall + ROOM_GAP_MS - now
       if (wait > 0) {
-        window.clearTimeout(this.timer)
-        this.timer = window.setTimeout(() => this.pump(), wait)
+        this.cancelTimer?.()
+        this.cancelTimer = this.clock.after(wait, () => this.pump())
         return
       }
       const batch = this.roomPending
@@ -142,7 +168,7 @@ export class Brain {
   private async call(job: Job, batch?: Said[]): Promise<void> {
     this.inFlight = true
     this.ui.busy(true)
-    const t0 = performance.now()
+    const t0 = this.clock.now()
     let first = 0
     const ls = new LineStream(this.store, 'model', (line, error) => {
       if (line.startsWith('# error')) this.ui.log(line.slice(2))
@@ -150,8 +176,8 @@ export class Brain {
     })
     try {
       const canvas = this.ui.view() === 'canvas' || job.kind === 'shapes'
-      await streamOps({ ...job.req, board: boardText(this.store.board, { canvas }) }, (chunk) => {
-        if (!first) first = performance.now() - t0
+      await this.ops({ ...job.req, board: boardText(this.store.board, { canvas }) }, (chunk) => {
+        if (!first) first = this.clock.now() - t0
         ls.push(chunk)
       })
       ls.end()
@@ -161,7 +187,7 @@ export class Brain {
       this.ui.log(`model call failed: ${(e as Error).message}`)
       if (batch) this.roomPending.unshift(...batch) // try again with the next batch
     } finally {
-      this.lastCall = { firstLineMs: Math.round(first), totalMs: Math.round(performance.now() - t0) }
+      this.lastCall = { firstLineMs: Math.round(first), totalMs: Math.round(this.clock.now() - t0) }
       this.inFlight = false
       this.ui.busy(false)
       this.schedule(0)
