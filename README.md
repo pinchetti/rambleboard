@@ -8,7 +8,7 @@ Rambleboard listens to a conversation and builds the board while people talk: is
 
 **Status:** pre-alpha, being built in the open. First live use: a small-business clinic on Zoom, 14 January 2027.
 
-**Working now (slices 0–8):** listening to the room, grouping issues into a mind map or list, an architecture canvas that builds itself from what the presenter says, draw-and-speak labelling, ticks, sandboxed explainer cards, templates (priorities, pros & cons, SWOT, process, timeline, hierarchy), items nested under other items, slides with an HTML or PowerPoint deck, and export. Not yet tried in a real meeting.
+**Working now (slices 0–9):** listening to the room, grouping issues into a mind map or list, an architecture canvas that builds itself from what the presenter says, draw-and-speak labelling, ticks, sandboxed explainer cards, templates (priorities, pros & cons, SWOT, process, timeline, hierarchy), items nested under other items, slides with an HTML or PowerPoint deck, and export. Not yet tried in a real meeting.
 
 ## What it does
 
@@ -18,7 +18,7 @@ Rambleboard listens to a conversation and builds the board while people talk: is
 - **Tick things off** as they're covered.
 - **Templates.** "Board, make this a SWOT" lays the same items out as a SWOT; also priorities (Next · Need from you · Done), pros & cons, a process or a timeline.
 - **Break things down.** "Under marketing that's Instagram and the newsletter" puts those two under Marketing; the **Hierarchy** template shows the whole board as a tree.
-- **Slides.** Save any view as a slide while you go, then present or export the deck as one HTML file (print it for a PDF) or as PowerPoint.
+- **Slides.** Save any view as a slide while you go, then present or export the deck as one HTML file that redraws each slide as it opens, like the live board (print it for a PDF), or as PowerPoint.
 - **Free-form cards.** "Board, show me how a context window fills up" puts a small generated explainer on the board, in a sandbox.
 - **Text only leaves your machine.** Speech-to-text runs locally; only text goes to the model.
 

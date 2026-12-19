@@ -131,7 +131,8 @@ export class MindMapRenderer {
   // ── node lifecycle ───────────────────────────────────────────────────
 
   private create(key: string, kind: Kind, label: string, parent: string | null): NodeView {
-    const g = svg('g', { class: `node ${kind}` })
+    // data-* let an exported deck replay the drawing in order (deckPlayer.ts).
+    const g = svg('g', { class: `node ${kind}`, 'data-key': key })
     const shape = svg('path', { class: 'shape', pathLength: '1' })
     const text = svg('text', { class: `label ${kind}` })
     g.append(shape, text)
@@ -142,7 +143,7 @@ export class MindMapRenderer {
     this.nodeLayer.append(g)
     let conn: SVGPathElement | undefined
     if (parent) {
-      conn = svg('path', { class: `conn ${kind}`, pathLength: '1' })
+      conn = svg('path', { class: `conn ${kind}`, pathLength: '1', 'data-for': key })
       this.connLayer.append(conn)
     }
     const n: NodeView = {
@@ -454,6 +455,8 @@ export class MindMapRenderer {
     for (let i = 0; i < need; i++) {
       const a = steps[i], b = steps[i + 1], el = this.flows[i]
       el.setAttribute('class', `flow ${this.seqKind}`)
+      el.setAttribute('data-from', a.key)
+      el.setAttribute('data-to', b.key)
       if (this.seqKind === 'arrow') el.setAttribute('marker-end', 'url(#rb-arrow)')
       else el.removeAttribute('marker-end')
       const sameRow = Math.abs(a.to.y - b.to.y) < 1

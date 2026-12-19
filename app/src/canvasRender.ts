@@ -232,7 +232,7 @@ export class CanvasRenderer {
   }
 
   private createShape(s: Shape, instant: boolean): ShapeView {
-    const g = svg('g', { class: `shape ${s.kind}${s.createdBy === 'model' ? ' node' : ''}` })
+    const g = svg('g', { class: `shape ${s.kind}${s.createdBy === 'model' ? ' node' : ''}`, 'data-key': s.id })
     const outline = svg('path', { class: 'outline', pathLength: '1' })
     const icon = svg('g', { class: 'icon' })
     const text = svg('text', { class: 'label node' })
@@ -282,7 +282,7 @@ export class CanvasRenderer {
   }
 
   private createLink(l: Link, instant: boolean): LinkView {
-    const g = svg('g', { class: 'link' })
+    const g = svg('g', { class: 'link', 'data-from': l.from, 'data-to': l.to })
     const line = svg('path', { class: 'arrow', pathLength: '1' })
     const head = svg('path', { class: 'arrowhead' })
     const text = svg('text', { class: 'label link-label', 'text-anchor': 'middle' })

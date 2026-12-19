@@ -5,6 +5,7 @@
 import { sandboxed } from './cards'
 import { esc, standaloneSvg } from './exporter'
 import type { Board, NewSlide, Slide } from './types'
+import { deckPlayer } from './deckPlayer'
 
 /** Slides are stored this wide; the height follows the view's shape. */
 export const SLIDE_W = 1600
@@ -33,7 +34,14 @@ export function slideImage(s: Pick<Slide, 'svg'>): string {
 
 const pct = (f: number) => `${(f * 100).toFixed(3)}%`
 
-/** The deck: one HTML file, no network. Arrow keys / space / click to move; print for a PDF. */
+/** JSON that is safe inside a <script> element. */
+const scriptJson = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')
+
+/**
+ * The deck: one HTML file, no network. Each slide draws itself in as it opens, like the live
+ * board (deckPlayer.ts); arrow keys / space / click move on (the first press finishes a slide
+ * that is still drawing), R replays it. Print for a PDF: every slide prints finished.
+ */
 export function deckHtml(title: string, slides: Slide[]): string {
   const sections = slides
     .map((s, i) => {
@@ -46,7 +54,7 @@ export function deckHtml(title: string, slides: Slide[]): string {
         .join('')
       return `<section class="slide" id="s${i + 1}" aria-label="Slide ${i + 1}: ${esc(s.title)}">
 <h2>${esc(s.title)}</h2>
-<div class="frame" data-w="${s.w}" style="aspect-ratio:${s.w}/${s.h};width:min(94vw,calc(80vh * ${(s.w / s.h).toFixed(4)}))"><img alt="${esc(s.title)}" src="${slideImage(s)}">${cards}</div>
+<div class="frame" data-w="${s.w}" style="aspect-ratio:${s.w}/${s.h};width:min(94vw,calc(80vh * ${(s.w / s.h).toFixed(4)}))"><div class="pic" role="img" aria-label="${esc(s.title)}"></div>${cards}</div>
 <div class="num">${i + 1} / ${slides.length}</div>
 </section>`
     })
@@ -61,7 +69,9 @@ html,body{margin:0;height:100%;background:var(--paper);color:var(--ink);font-fam
 .slide.on{display:flex}
 .slide h2{margin:0;font-family:'Segoe Print','Bradley Hand',cursive;font-size:clamp(18px,3.2vh,40px);color:var(--cat)}
 .frame{position:relative;background:#fffdf8;border-radius:14px;box-shadow:0 2px 14px #0002;overflow:hidden}
-.frame img{position:absolute;inset:0;width:100%;height:100%;display:block}
+.frame .pic{position:absolute;inset:0}
+.frame iframe{transition:opacity .4s}
+.frame.drawing iframe{opacity:0}
 .frame iframe{position:absolute;border:2px solid var(--ink);border-radius:10px;background:#fff;transform-origin:0 0;transform:scale(var(--k,1))}
 .num{color:var(--muted);font-size:13px}
 .hint{position:fixed;right:14px;bottom:10px;color:var(--muted);font-size:12px}
@@ -74,26 +84,56 @@ html,body{margin:0;height:100%;background:var(--paper);color:var(--ink);font-fam
 }
 </style></head><body>
 ${sections}
-<div class="hint">← → to move · F for full screen · print for PDF</div>
+<div class="hint">← → to move · R to replay · F for full screen · print for PDF</div>
+<script type="application/json" id="rb-pics">${scriptJson(slides.map((s) => s.svg))}</script>
 <script>
+var RB_PLAYER=(${deckPlayer.toString()})();
 (function(){
   var s=[].slice.call(document.querySelectorAll('.slide')),i=0;
   var m=/^#s(\\d+)$/.exec(location.hash);if(m)i=Math.min(s.length-1,Math.max(0,m[1]-1));
-  function show(n){if(!s.length)return;i=Math.max(0,Math.min(s.length-1,n));s.forEach(function(x,k){x.classList.toggle('on',k===i)});var f=s[i].querySelector('.frame');if(f)fit(f);history.replaceState(null,'','#s'+(i+1))}
+  var P=RB_PLAYER,reduce=!!(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches);
+  var raf=window.requestAnimationFrame||function(f){return setTimeout(function(){f(Date.now())},16)};
+  var now=function(){return window.performance?performance.now():Date.now()};
+  // Each picture goes in its own shadow root, so one slide's styles never touch another's.
+  var pics=JSON.parse(document.getElementById('rb-pics').textContent);
+  var parts=s.map(function(sec,k){
+    var host=sec.querySelector('.pic'),frame=sec.querySelector('.frame'),steps=[];
+    try{
+      var doc=new DOMParser().parseFromString(pics[k],'image/svg+xml'),svg=document.importNode(doc.documentElement,true);
+      [].forEach.call(svg.querySelectorAll('style'),function(st){st.textContent=st.textContent.replace(/:root\\b/g,':host')});svg.style.width='100%';svg.style.height='100%';svg.style.display='block';
+      (host.attachShadow?host.attachShadow({mode:'open'}):host).appendChild(svg);
+      steps=P.schedule(svg);
+    }catch(err){}
+    return {frame:frame,steps:steps,run:0};
+  });
+  var playing=-1;
+  function finish(k){var p=parts[k];if(!p)return;p.run++;P.at(p.steps,Infinity);p.frame.classList.remove('drawing');if(playing===k)playing=-1}
+  function play(k){
+    var p=parts[k];if(!p)return;
+    if(reduce||!p.steps.length){finish(k);return}
+    var run=++p.run,t0=now(),end=P.length(p.steps);
+    playing=k;p.frame.classList.add('drawing');P.at(p.steps,0);
+    (function tick(){if(run!==p.run)return;var t=now()-t0;if(t>=end){finish(k);return}P.at(p.steps,t);raf(tick)})();
+  }
+  function show(n,animate){if(!s.length)return;n=Math.max(0,Math.min(s.length-1,n));if(playing>=0&&playing!==n)finish(playing);i=n;s.forEach(function(x,k){x.classList.toggle('on',k===i)});var f=s[i].querySelector('.frame');if(f)fit(f);try{history.replaceState(null,'','#s'+(i+1))}catch(err){}if(animate)play(i);else finish(i)}
+  function next(){if(playing===i)finish(i);else if(i<s.length-1)show(i+1,true)}
   document.addEventListener('keydown',function(e){
-    if(e.key==='ArrowRight'||e.key==='PageDown'||e.key===' ')show(i+1);
-    else if(e.key==='ArrowLeft'||e.key==='PageUp')show(i-1);
-    else if(e.key==='Home')show(0);else if(e.key==='End')show(s.length-1);
+    if(e.key==='ArrowRight'||e.key==='PageDown'||e.key===' ')next();
+    else if(e.key==='r'||e.key==='R')play(i);
+    else if(e.key==='ArrowLeft'||e.key==='PageUp')show(i-1,false);
+    else if(e.key==='Home')show(0,true);else if(e.key==='End')show(s.length-1,true);
     else if(e.key==='f'||e.key==='F'){if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()}
     else return;e.preventDefault()});
-  document.addEventListener('click',function(e){if(e.target.tagName!=='IFRAME')show(e.clientX<innerWidth/3?i-1:i+1)});
-  show(i);
+  document.addEventListener('click',function(e){if(e.target.tagName==='IFRAME')return;if(e.clientX<innerWidth/3)show(i-1,false);else next()});
+  parts.forEach(function(p,k){if(k!==i)finish(k)});
+  show(i,true);
+  window.rbDeck={show:show,next:next,replay:function(){play(i)},get playing(){return playing},get at(){return i}};
   // Cards keep their own size; scale them with the picture.
   function fit(f){f.style.setProperty('--k',String(f.clientWidth/Number(f.dataset.w||1600)))}
   var frames=[].slice.call(document.querySelectorAll('.frame'));
   if(window.ResizeObserver){var ro=new ResizeObserver(function(es){es.forEach(function(e){fit(e.target)})});frames.forEach(function(f){ro.observe(f)})}
   else{addEventListener('resize',function(){frames.forEach(fit)})}
-  addEventListener('beforeprint',function(){frames.forEach(fit)});
+  addEventListener('beforeprint',function(){parts.forEach(function(p,k){finish(k)});frames.forEach(fit)});
 })();
 </script>
 </body></html>`
