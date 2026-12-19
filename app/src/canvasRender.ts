@@ -1,4 +1,5 @@
 import type { Board, Link, Shape } from './types'
+import { shapeAt } from './pen'
 import { AnimQueue, DRAW_MS, charsAt, revealSchedule, writeDuration, type Task } from './anim'
 import { CANVAS_H, CANVAS_W, centre, type Rect } from './geometry'
 import { ICON_SVG } from './icons'
@@ -118,17 +119,7 @@ export class CanvasRenderer {
   }
 
   private shapeAt(p: Pt): Shape | undefined {
-    const list = this.board?.shapes ?? []
-    for (let i = list.length - 1; i >= 0; i--) {
-      const s = list[i]
-      if (p.x >= s.x - 6 && p.x <= s.x + s.w + 6 && p.y >= s.y - 6 && p.y <= s.y + s.h + 6) return s
-    }
-    return undefined
-  }
-
-  /** Which shape contains a point (for arrows between shapes). */
-  hit(p: Pt): Shape | undefined {
-    return this.shapeAt(p)
+    return this.board ? shapeAt(this.board, p) : undefined
   }
 
   private down(e: PointerEvent): void {

@@ -9,7 +9,7 @@ import { Listener } from './listen'
 import { cardFile, cardLibrary, health, makeCard, usage } from './api'
 import { exportHtml, exportPng } from './exporter'
 import { CANVAS_H, CANVAS_W, freeSpot, overlaps, type Rect } from './geometry'
-import { recognize } from './recognize'
+import { penStroke } from './pen'
 import type { Instant } from './commands'
 import type { Actor, Board } from './types'
 
@@ -230,22 +230,9 @@ void cardLibrary().then((items) => {
 // ── drawing ───────────────────────────────────────────────────────────
 
 canvas.onStroke = (pts, at) => {
-  const s = recognize(pts)
-  if (s.kind === 'tap') return
-  if (s.kind === 'arrow') {
-    const a = canvas.hit(s.from), b = canvas.hit(s.to)
-    if (a && b && a.id !== b.id) {
-      const r = store.applyLine(`link ${a.id} -> ${b.id}`, 'person')
-      if (!r.ok) log(r.error ?? 'could not link')
-      return
-    }
-    const x = Math.min(s.from.x, s.to.x), y = Math.min(s.from.y, s.to.y)
-    const path = `M ${(s.from.x - x).toFixed(1)} ${(s.from.y - y).toFixed(1)} L ${(s.to.x - x).toFixed(1)} ${(s.to.y - y).toFixed(1)}`
-    store.apply({ kind: 'shape', shape: { kind: 'freeform', x, y, w: Math.max(1, Math.abs(s.to.x - s.from.x)), h: Math.max(1, Math.abs(s.to.y - s.from.y)), path, drawnAt: at } }, 'person')
-    return
-  }
-  const r = store.apply({ kind: 'shape', shape: { ...s, drawnAt: at } }, 'person')
-  if (r.ok && r.created && (s.kind === 'box' || s.kind === 'circle')) brain.drew(r.created, s.kind, at)
+  const r = penStroke(store, pts, at)
+  if (!r.ok) log(r.error ?? 'could not draw that')
+  if (r.labelMe) brain.drew(r.labelMe.id, r.labelMe.kind, r.labelMe.at)
 }
 canvas.onPlace = (id, x, y) => store.apply({ kind: 'place', ref: id, x, y }, 'person')
 
