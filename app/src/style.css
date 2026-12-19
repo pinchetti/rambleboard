@@ -1,0 +1,87 @@
+:root {
+  --paper: #f5f0e6;
+  --ink: #1f2a2e;
+  --muted: #6b7370;
+  --cat: #1f5c45;
+  --accent: #e2725b;
+  --tick: #2e9e5b;
+  --tick-auto: #9fd3b0;
+  --fresh: #ffe9a8;
+  --hand: 'Segoe Print', 'Bradley Hand', 'Caveat', 'Comic Sans MS', cursive;
+  --ui: 'Segoe UI', system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--ui);
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  overflow: hidden;
+}
+
+.bar {
+  display: flex; gap: 14px; align-items: center; flex-wrap: wrap;
+  padding: 8px 14px; border-bottom: 1px solid #00000014; font-size: 14px;
+}
+.brand { font-family: var(--hand); font-size: 18px; margin-right: 6px; }
+.group { display: flex; gap: 4px; }
+.bar button, #input button {
+  font: inherit; padding: 4px 10px; border-radius: 6px; border: 1px solid #00000026;
+  background: #fff; cursor: pointer;
+}
+.bar button.on { background: var(--cat); color: #fff; border-color: var(--cat); }
+.opt { display: flex; gap: 6px; align-items: center; color: var(--muted); }
+
+main { position: relative; min-height: 0; }
+#board { width: 100%; height: 100%; display: block; user-select: none; transition: opacity 0.25s; }
+#board.off { opacity: 0; pointer-events: none; }
+
+/* ── board ─────────────────────────────────────────────── */
+.label { font-family: var(--hand); fill: var(--ink); }
+.label.item { font-size: 17px; }
+.label.cat { font-size: 19px; font-weight: 700; fill: var(--cat); }
+.label.root { font-size: 24px; font-weight: 700; }
+.measure { visibility: hidden; }
+
+.shape { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.node.cat .shape { stroke: var(--cat); stroke-width: 2.5; }
+.node.root .shape { stroke: var(--accent); stroke-width: 3; }
+.node { cursor: pointer; transition: opacity 0.3s; }
+.node.item .shape { fill: #ffffff00; transition: fill 0.6s; }
+.node.item.fresh .shape { fill: var(--fresh); }
+.node.selected .shape { stroke: var(--accent); stroke-width: 3; }
+.node.leaving, .conn.leaving { opacity: 0 !important; transition: opacity 0.3s; }
+
+.conn { fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linecap: round; }
+.conn.cat { stroke: var(--cat); stroke-width: 2.4; }
+
+.tick { fill: none; stroke: var(--tick); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; transition: stroke 1s; }
+.tick.auto { stroke: var(--tick-auto); }
+
+.reduced .node { transition: opacity 0.2s; }
+
+/* ── list ──────────────────────────────────────────────── */
+#list { position: absolute; inset: 0; background: var(--paper); overflow: auto; padding: 24px 40px; }
+.list-inner { max-width: 760px; margin: 0 auto; columns: 2 320px; column-gap: 40px; }
+#list h1 { font-family: var(--hand); font-size: 28px; column-span: all; margin: 0 0 12px; }
+#list section { break-inside: avoid; margin-bottom: 18px; }
+#list h2 { font-family: var(--hand); color: var(--cat); font-size: 20px; margin: 0 0 6px; cursor: pointer; }
+#list ul { list-style: none; margin: 0; padding: 0; }
+#list li { display: flex; gap: 10px; align-items: center; padding: 5px 4px; font-family: var(--hand); font-size: 17px; border-radius: 6px; cursor: pointer; }
+#list li.new { animation: appear 0.4s ease-out; }
+#list li.selected, #list h2.selected { outline: 2px solid var(--accent); }
+#list .tickbox { width: 24px; height: 24px; border: 2px solid var(--ink); border-radius: 5px; background: #fff; color: var(--tick); font-size: 18px; font-weight: 800; line-height: 1; padding: 0; cursor: pointer; flex: none; }
+#list li.auto .tickbox { color: var(--tick-auto); }
+#list li.ticked .text { color: var(--muted); }
+#list .id { margin-left: auto; font-family: var(--ui); font-size: 11px; color: var(--muted); }
+@keyframes appear { from { opacity: 0; transform: translateY(4px); } }
+
+/* ── input + status ────────────────────────────────────── */
+#input { display: flex; gap: 8px; padding: 8px 14px; border-top: 1px solid #00000014; }
+#line { flex: 1; font: 15px var(--ui); padding: 7px 10px; border-radius: 6px; border: 1px solid #00000026; }
+#log { position: fixed; left: 14px; bottom: 58px; font-size: 12px; color: #a33; max-width: 60vw; pointer-events: none; }
+#log div { background: #fff8; padding: 1px 4px; }
+#perf { position: fixed; right: 14px; bottom: 58px; font: 11px ui-monospace, monospace; color: var(--muted); text-align: right; white-space: pre; }

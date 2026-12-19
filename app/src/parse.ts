@@ -1,0 +1,151 @@
+import type { Op } from './types'
+
+export type ParseResult = { ok: true; op: Op } | { ok: false; error: string }
+
+interface Token {
+  v: string
+  quoted: boolean
+}
+
+/** Split a line into words and "quoted strings" (\" escapes a quote). Null if a quote is left open. */
+export function tokenize(line: string): Token[] | null {
+  const out: Token[] = []
+  let i = 0
+  while (i < line.length) {
+    const c = line[i]
+    if (c === ' ' || c === '\t') {
+      i++
+      continue
+    }
+    if (c === '"' || c === '“' || c === '”') {
+      let v = ''
+      i++
+      let closed = false
+      while (i < line.length) {
+        const d = line[i]
+        if (d === '\\' && line[i + 1] === '"') {
+          v += '"'
+          i += 2
+          continue
+        }
+        if (d === '"' || d === '”' || d === '“') {
+          closed = true
+          i++
+          break
+        }
+        v += d
+        i++
+      }
+      if (!closed) return null
+      out.push({ v, quoted: true })
+      continue
+    }
+    let v = ''
+    while (i < line.length && line[i] !== ' ' && line[i] !== '\t' && line[i] !== '"') {
+      v += line[i]
+      i++
+    }
+    out.push({ v, quoted: false })
+  }
+  return out
+}
+
+const REF = /^#(\d+|new\d+)$/i
+export const VERBS = ['add', 'category', 'move', 'rename', 'merge', 'tick', 'untick', 'remove', 'title'] as const
+
+function isRef(t: Token | undefined): t is Token {
+  return !!t && !t.quoted && REF.test(t.v)
+}
+
+/** Text arguments must be quoted; a category may be a bare single word. */
+function textArg(t: Token | undefined, allowBare = false): string | null {
+  if (!t) return null
+  if (t.quoted || allowBare) return t.v.trim() || null
+  return null
+}
+
+/** Parse one line of the wire format (spec section 4). */
+export function parseOp(line: string): ParseResult {
+  const trimmed = line.trim()
+  if (!trimmed) return { ok: false, error: 'empty line' }
+  const toks = tokenize(trimmed)
+  if (!toks) return { ok: false, error: 'unclosed quote' }
+  const verb = toks[0].v.toLowerCase()
+  const t = toks.slice(1)
+  const bad = (why: string): ParseResult => ({ ok: false, error: `${verb}: ${why}` })
+
+  switch (verb) {
+    case 'add': {
+      let k = 0
+      let alias: string | undefined
+      if (isRef(t[0])) {
+        if (!/^#new\d+$/i.test(t[0].v)) return bad('a new item takes a #newN alias, not an existing id')
+        alias = t[0].v.toLowerCase()
+        k = 1
+      }
+      const text = textArg(t[k])
+      if (!text) return bad('expected "text"')
+      let category: string | undefined
+      if (t[k + 1]) {
+        if (t[k + 1].v.toLowerCase() !== 'in' || t[k + 1].quoted) return bad('expected: in "category"')
+        const c = textArg(t[k + 2], true)
+        if (!c) return bad('expected a category after "in"')
+        category = c
+        if (t.length > k + 3) return bad('unexpected words at the end')
+      }
+      return { ok: true, op: { kind: 'add', text, category, alias } }
+    }
+    case 'category':
+    case 'title': {
+      const text = textArg(t[0], verb === 'category')
+      if (!text || t.length > 1) return bad('expected one "name"')
+      return verb === 'category'
+        ? { ok: true, op: { kind: 'category', name: text } }
+        : { ok: true, op: { kind: 'title', text } }
+    }
+    case 'move': {
+      if (!isRef(t[0])) return bad('expected an item id like #4')
+      if (t[1]?.v.toLowerCase() !== 'to') return bad('expected: to "category"')
+      const c = textArg(t[2], true)
+      if (!c || t.length > 3) return bad('expected one category')
+      return { ok: true, op: { kind: 'move', ref: t[0].v.toLowerCase(), category: c } }
+    }
+    case 'rename': {
+      if (!isRef(t[0])) return bad('expected an item id like #4')
+      const text = textArg(t[1])
+      if (!text || t.length > 2) return bad('expected "new text"')
+      return { ok: true, op: { kind: 'rename', ref: t[0].v.toLowerCase(), text } }
+    }
+    case 'merge': {
+      if (!isRef(t[0]) || t[1]?.v.toLowerCase() !== 'into' || !isRef(t[2]) || t.length > 3)
+        return bad('expected: merge #a into #b')
+      return { ok: true, op: { kind: 'merge', ref: t[0].v.toLowerCase(), into: t[2].v.toLowerCase() } }
+    }
+    case 'tick':
+    case 'untick':
+    case 'remove': {
+      if (!isRef(t[0]) || t.length > 1) return bad('expected one item id like #4')
+      return { ok: true, op: { kind: verb as 'tick' | 'untick' | 'remove', ref: t[0].v.toLowerCase() } }
+    }
+    default:
+      return { ok: false, error: `unknown operation "${toks[0].v}"` }
+  }
+}
+
+/**
+ * What a person types into the box. Operations work as above; anything else becomes an item:
+ * "Email: too many newsletters" adds to Email, plain text adds to the default category.
+ */
+export function parseLoose(line: string, defaultCategory?: string): ParseResult {
+  const trimmed = line.trim()
+  if (!trimmed) return { ok: false, error: 'empty line' }
+  const first = trimmed.split(/\s+/)[0].toLowerCase()
+  if ((VERBS as readonly string[]).includes(first)) {
+    const r = parseOp(trimmed)
+    // "remove clutter from my inbox" is an item, not a failed command.
+    if (r.ok || /[#"]/.test(trimmed)) return r
+  }
+  const m = /^([^:"#]{1,30}):\s*(.+)$/.exec(trimmed)
+  if (m) return { ok: true, op: { kind: 'add', text: m[2].trim(), category: m[1].trim() } }
+  return { ok: true, op: { kind: 'add', text: trimmed, category: defaultCategory } }
+}

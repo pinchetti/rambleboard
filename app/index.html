@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Rambleboard</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header class="bar">
+      <strong class="brand">Rambleboard</strong>
+      <div class="group" role="group" aria-label="View">
+        <button id="view-map" class="on" title="Mind map (M)">Map</button>
+        <button id="view-list" title="List (L)">List</button>
+      </div>
+      <div class="group">
+        <button id="undo" title="Undo (Z)">Undo</button>
+        <button id="redo" title="Redo (Shift+Z)">Redo</button>
+      </div>
+      <div class="group">
+        <button id="demo" title="Play a scripted intake, as if the model were streaming it">Play demo</button>
+        <button id="stress" title="Add 50 items fast and measure frame times">Stress 50</button>
+        <button id="clear" title="New, empty board (undoable)">New board</button>
+      </div>
+      <label class="opt"><input type="checkbox" id="reduced" /> Reduced motion</label>
+      <label class="opt">Acting as
+        <select id="actor">
+          <option value="person">person</option>
+          <option value="model">model</option>
+        </select>
+      </label>
+    </header>
+
+    <main>
+      <svg id="board" role="img" aria-label="Mind map"></svg>
+      <div id="list" hidden></div>
+    </main>
+
+    <form id="input" autocomplete="off">
+      <input id="line" placeholder='Type an item ("Email: too many newsletters") or an operation (tick #3). Paste several lines to stream them.' />
+      <button type="submit">Add</button>
+    </form>
+    <div id="log" aria-live="polite"></div>
+    <div id="perf"></div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
