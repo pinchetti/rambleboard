@@ -1,3 +1,4 @@
+import { templateFromWords, type TemplateKey } from './templates'
 /** What the board does with a finished phrase of speech, before any model is involved. */
 
 export type Instant =
@@ -7,6 +8,8 @@ export type Instant =
   | { kind: 'untick' }
   | { kind: 'view'; view: 'map' | 'list' | 'canvas' }
   | { kind: 'stop' }
+  | { kind: 'template'; key: TemplateKey }
+  | { kind: 'slide' }
 
 export type Heard =
   | { kind: 'instant'; cmd: Instant }
@@ -30,6 +33,12 @@ function instant(raw: string): Instant | null {
   if (/^(tick|tick that|tick it|tick that off|tick it off|mark that done|done with that)$/.test(t)) return { kind: 'tick' }
   if (/^(untick|untick that|untick it)$/.test(t)) return { kind: 'untick' }
   if (/^stop listening$/.test(t)) return { kind: 'stop' }
+  if (/^(?:save|take|make)\s+(?:this|that|it)?\s*(?:as\s+)?(?:a\s+)?slide$|^(?:new|add a?)\s+slide$/.test(t)) return { kind: 'slide' }
+  const tm = /^(?:make|turn)\s+(?:this|it)\s+(?:into\s+)?(.+)$|^(?:switch to|use|show)\s+(?:a\s+|the\s+)?(.+?)(?:\s+template)?$/.exec(t)
+  if (tm) {
+    const key = templateFromWords(tm[1] ?? tm[2])
+    if (key) return { kind: 'template', key }
+  }
   const m = /^(?:switch to|show|go to|open)\s+(?:the\s+)?(mind map|mindmap|map|list|checklist|canvas|drawing|whiteboard|diagram)$/.exec(t)
   if (m) return { kind: 'view', view: VIEW_WORDS[m[1]] }
   return null

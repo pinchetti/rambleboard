@@ -1,6 +1,7 @@
 import type { Actor, Board, Card, Category, Item, Op, Shape } from './types'
 import { parseLoose, parseOp } from './parse'
 import { freeSpot, nodeWidth, NODE_H, validIcon } from './geometry'
+import { isTemplate, TEMPLATES } from './templates'
 
 export const OTHER = 'Other'
 export const MAX_TEXT = 120
@@ -15,10 +16,13 @@ function norm(text: string): string {
 }
 
 export function emptyBoard(title = "What we're dealing with"): Board {
-  return { title, categories: [], items: [], shapes: [], links: [], cards: [], gone: {}, nextId: 1, nextShape: 1, nextLink: 1, nextCard: 1 }
+  return {
+    title, template: 'mindmap', categories: [], items: [], shapes: [], links: [], cards: [], slides: [], gone: {},
+    nextId: 1, nextShape: 1, nextLink: 1, nextCard: 1, nextSlide: 1,
+  }
 }
 
-/** Boards saved by older versions lack the canvas fields. */
+/** Boards saved by older versions lack the canvas, template and slide fields. */
 export function upgradeBoard(b: Partial<Board>): Board {
   return { ...emptyBoard(), ...b } as Board
 }
@@ -158,6 +162,9 @@ export function applyOp(board: Board, op: Op, actor: Actor, aliases: Aliases = n
       } else if (id.startsWith('C')) {
         if (!resolveCard(b, id)) return fail(`remove: no such card ${id}`)
         b.cards = b.cards.filter((c) => c.id !== id)
+      } else if (id.startsWith('P')) {
+        if (!b.slides.some((x) => x.id === id)) return fail(`remove: no such slide ${id}`)
+        b.slides = b.slides.filter((x) => x.id !== id)
       } else {
         const r = ref(id)
         if (!r.ok) return fail(`remove: ${r.error}`)
@@ -237,6 +244,27 @@ export function applyOp(board: Board, op: Op, actor: Actor, aliases: Aliases = n
       const id = `C${b.nextCard++}`
       b.cards.push({ ...op.card, id })
       return { ok: true, board: b, created: id }
+    }
+    case 'template': {
+      const key = op.key.trim().toLowerCase()
+      if (!isTemplate(key)) return fail(`template: unknown template "${op.key}"`)
+      b.template = key
+      for (const name of TEMPLATES[key].categories) ensureCategory(b, name)
+      return { ok: true, board: b }
+    }
+    case 'slide': {
+      if (actor !== 'person') return fail('slide: only people save slides')
+      const id = `P${b.nextSlide++}`
+      b.slides.push({ ...op.slide, id })
+      return { ok: true, board: b, created: id }
+    }
+    case 'slidetitle': {
+      const sl = b.slides.find((x) => x.id === op.ref.toUpperCase())
+      if (!sl) return fail(`slide: no such slide ${op.ref}`)
+      const title = op.title.trim()
+      if (!title || title.length > MAX_TEXT) return fail('slide: bad title')
+      sl.title = title
+      return { ok: true, board: b }
     }
     case 'cardset': {
       const c = resolveCard(b, op.ref)

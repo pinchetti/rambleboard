@@ -1,3 +1,5 @@
+import type { TemplateKey } from './templates'
+
 /** Who caused a change. Only people may remove things. */
 export type Actor = 'person' | 'model'
 
@@ -61,23 +63,42 @@ export interface Card {
   h: number
 }
 
+/** A saved view (spec slice 6): a frozen copy of the map or canvas, with the canvas's cards. */
+export interface Slide {
+  /** "P1", "P2"... never reused. */
+  id: string
+  title: string
+  view: 'map' | 'canvas'
+  /** Standalone SVG markup, styles inlined. */
+  svg: string
+  w: number
+  h: number
+  /** Cards that were on the canvas, in the SVG's viewBox units. */
+  cards: { x: number; y: number; w: number; h: number; html: string }[]
+}
+
 export interface Board {
   title: string
+  /** How the map view lays items out (templates.ts). */
+  template: TemplateKey
   categories: Category[]
   items: Item[]
   shapes: Shape[]
   links: Link[]
   cards: Card[]
+  slides: Slide[]
   /** Ids that no longer exist, with the reason: lets us refuse stale references clearly. */
   gone: Record<string, string>
   nextId: number
   nextShape: number
   nextLink: number
   nextCard: number
+  nextSlide: number
 }
 
 export type NewShape = Omit<Shape, 'id' | 'createdBy' | 'label'> & { label?: string }
 export type NewCard = Omit<Card, 'id'>
+export type NewSlide = Omit<Slide, 'id'>
 
 /** One board operation. The first group is the wire format (one per line); the rest are local. */
 export type Op =
@@ -93,8 +114,11 @@ export type Op =
   | { kind: 'node'; text: string; icon?: string; alias?: string; near?: string }
   | { kind: 'label'; ref: string; text: string; icon?: string }
   | { kind: 'link'; from: string; to: string; label?: string }
+  | { kind: 'template'; key: string }
   // Local only: drawing, moving and cards. Never parsed from model output.
   | { kind: 'shape'; shape: NewShape }
   | { kind: 'place'; ref: string; x: number; y: number; w?: number; h?: number }
   | { kind: 'card'; card: NewCard }
   | { kind: 'cardset'; ref: string; status: Card['status']; html?: string; error?: string }
+  | { kind: 'slide'; slide: NewSlide }
+  | { kind: 'slidetitle'; ref: string; title: string }

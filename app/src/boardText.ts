@@ -1,8 +1,11 @@
+import { TEMPLATES } from './templates'
 import type { Board } from './types'
 
 /** The board as the model sees it: short, stable ids, nothing it doesn't need. */
 export function boardText(b: Board, opts: { canvas?: boolean } = {}): string {
   const lines = [`Title: ${b.title}`]
+  const t = TEMPLATES[b.template] ?? TEMPLATES.mindmap
+  if (t.key !== 'mindmap') lines.push(`Template: ${t.name} (categories: ${t.categories.join(', ')}). ${t.hint}`)
   if (b.categories.length) lines.push(`Categories: ${b.categories.map((c) => c.name).join(', ')}`)
   const cat = (k: string) => b.categories.find((c) => c.key === k)?.name ?? k
   if (b.items.length) {

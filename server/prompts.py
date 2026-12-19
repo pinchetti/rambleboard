@@ -21,6 +21,7 @@ rename #2 "better text"           improve an item's wording
 merge #7 into #2                  two items are the same thing (keeps both texts)
 tick #3                           this item has now been dealt with
 title "text"                      the board's title
+template "swot"                   lay the board out as: mindmap, priorities, proscons, swot, process or timeline
 node "Label" icon=ICON            new box on the drawing canvas
 node #new2 "Label" icon=ICON near S1    same, placed next to shape S1
 label S4 "Label" icon=ICON        put a label (and icon) on a shape someone drew
@@ -38,6 +39,7 @@ RULES
 - "X is my biggest problem" is emphasis, not an issue: no item for it. The specifics that follow are the items.
 - Categories: short (1-2 words), plain, reused where possible (e.g. Email, Social media, Money, Clients, Admin, Tech, Time). 3 to 7 categories is a good board.
 - Ticks: only tick an open item when the speech clearly shows it has just been covered or solved.
+- Templates: if the board shows "Template:", file new items only in that template's categories, following its note. Switch template only when told to ("Board, make this a SWOT"). When told to sort existing items into a template, use template then move.
 
 MODES (the user message says which)
 - room: several people are describing what they're dealing with. Capture each distinct issue as an item, grouped into categories.
@@ -56,6 +58,11 @@ node #new2 "Your files" icon=folder near #new1
 node #new3 "Website" icon=website near #new1
 link #new1 -> #new2 "reads"
 link #new1 -> #new3 "writes to"
+
+directed instruction, board has #1 "Lots of loyal repeat clients" and #2 "No time for marketing": "make this a SWOT"
+template "swot"
+move #1 to "Strengths"
+move #2 to "Weaknesses"
 
 shapes: S4 (box, unlabelled, drawn 1.2 s after this speech began): "and then if we add users over here"
 label S4 "Users" icon=users

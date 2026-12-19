@@ -10,6 +10,9 @@ import { cardFile, cardLibrary, health, makeCard, usage } from './api'
 import { exportHtml, exportPng } from './exporter'
 import { Cards } from './cardLife'
 import { penStroke } from './pen'
+import { TEMPLATES, type TemplateKey } from './templates'
+import { deckHtml, slideImage, snapshot } from './slides'
+import { download, esc, stamp } from './exporter'
 import type { Instant } from './commands'
 import type { Actor, Board } from './types'
 
@@ -98,6 +101,14 @@ map.render(store.board, true)
 canvas.render(store.board, true)
 cards.render(store.board)
 
+/** A new, empty board that keeps the slides: one deck can span several boards in a session. */
+function freshBoard(): Board {
+  const b = emptyBoard()
+  b.slides = store.board.slides
+  b.nextSlide = store.board.nextSlide
+  return b
+}
+
 function setView(v: View): void {
   view = v
   try {
@@ -133,6 +144,34 @@ function runInstant(cmd: Instant): void {
     else log('nothing to tick yet')
   } else if (cmd.kind === 'view') setView(cmd.view)
   else if (cmd.kind === 'stop') void setListen('off')
+  else if (cmd.kind === 'template') setTemplate(cmd.key)
+  else if (cmd.kind === 'slide') saveSlide()
+}
+
+// ── templates (slice 5) ───────────────────────────────────────────────
+
+const templateSel = $<HTMLSelectElement>('template')
+for (const t of Object.values(TEMPLATES)) templateSel.append(new Option(t.name, t.key))
+templateSel.value = store.board.template
+templateSel.addEventListener('change', () => setTemplate(templateSel.value as TemplateKey))
+
+/** Lay the map out as a template. Items already filed elsewhere are offered to the model to re-file. */
+function setTemplate(key: TemplateKey): void {
+  if (store.board.template === key) {
+    setView('map')
+    return
+  }
+  const r = store.apply({ kind: 'template', key }, 'person')
+  if (!r.ok) return log(r.error ?? 'could not switch template')
+  setView('map')
+  const t = TEMPLATES[key]
+  const own = new Set(t.categories.map((c) => c.toLowerCase()))
+  const stray = store.board.items.filter((i) => !own.has(i.category))
+  if (t.categories.length && stray.length && statusState.model !== 'offline (type to add)') {
+    brain.instruct(
+      `The board is now a ${t.name}. Move each existing item into one of ${t.categories.map((c) => `"${c}"`).join(', ')} where it clearly fits; leave the rest where they are. Don't add anything.`,
+    )
+  }
 }
 
 const brain = new Brain(store, {
@@ -145,6 +184,70 @@ const brain = new Brain(store, {
     paintStatus()
   },
 })
+
+// ── slides (slice 6) ──────────────────────────────────────────────────
+
+/** Finish running animations and glides, so a slide never catches something half drawn. */
+function settle(): void {
+  // A frame first: it may queue connectors (process arrows) that the flush then finishes.
+  map.frame(250, performance.now() + 1000)
+  map.queue.flush()
+  canvas.queue.flush()
+  map.frame(250, performance.now() + 1000)
+  canvas.frame(0)
+}
+
+function saveSlide(): void {
+  const v = view === 'canvas' ? 'canvas' : 'map'
+  settle()
+  const t = TEMPLATES[store.board.template]
+  const title = v === 'canvas' ? `${store.board.title} · drawing` : t.key === 'mindmap' ? store.board.title : `${store.board.title} · ${t.name}`
+  const r = store.apply({ kind: 'slide', slide: snapshot(v === 'canvas' ? canvasSvg : mapSvg, v, title, store.board) }, 'person')
+  if (r.created) log(`saved slide ${store.board.slides.length}`)
+}
+
+const strip = $('strip')
+function paintSlides(): void {
+  const slides = store.board.slides
+  $('slides').textContent = slides.length ? `Slides (${slides.length})` : 'Slides'
+  $('strip-count').textContent = slides.length ? `${slides.length}` : 'none yet: press S to save the current view'
+  if (strip.hidden) return
+  $('strip-list').replaceChildren(
+    ...slides.map((s, i) => {
+      const li = document.createElement('li')
+      li.innerHTML = `<img alt="" src="${slideImage(s)}"><span class="n">${i + 1}</span><button class="t" title="Rename">${esc(s.title)}</button><button class="x" title="Delete slide">×</button>`
+      li.querySelector<HTMLButtonElement>('.t')!.onclick = () => {
+        const t = window.prompt('Slide title', s.title)
+        if (t?.trim()) store.apply({ kind: 'slidetitle', ref: s.id, title: t.trim() }, 'person')
+      }
+      li.querySelector<HTMLButtonElement>('.x')!.onclick = () => store.applyLine(`remove ${s.id}`, 'person')
+      li.querySelector('img')!.onclick = () => presentDeck(i)
+      return li
+    }),
+  )
+}
+function presentDeck(at = 0): void {
+  if (!store.board.slides.length) return log('no slides yet: press S to save the current view')
+  const url = URL.createObjectURL(new Blob([deckHtml(store.board.title, store.board.slides)], { type: 'text/html' }))
+  window.open(`${url}#s${at + 1}`, '_blank')
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+}
+$('slide').addEventListener('click', saveSlide)
+$('slides').addEventListener('click', () => {
+  strip.hidden = !strip.hidden
+  paintSlides()
+})
+$('strip-close').addEventListener('click', () => (strip.hidden = true))
+$('present').addEventListener('click', () => presentDeck())
+$('export-deck').addEventListener('click', () => {
+  if (!store.board.slides.length) return log('no slides yet: press S to save the current view')
+  download(`rambleboard-deck-${stamp()}.html`, new Blob([deckHtml(store.board.title, store.board.slides)], { type: 'text/html' }))
+})
+store.subscribe((board) => {
+  templateSel.value = board.template
+  paintSlides()
+})
+paintSlides()
 
 // ── cards ─────────────────────────────────────────────────────────────
 
@@ -307,17 +410,17 @@ $('undo').addEventListener('click', () => store.undo())
 $('redo').addEventListener('click', () => store.redo())
 $('clear').addEventListener('click', () => {
   streaming++
-  store.reset(emptyBoard())
+  store.reset(freshBoard())
 })
 $('demo').addEventListener('click', () => {
   streaming++
-  store.reset(emptyBoard())
+  store.reset(freshBoard())
   setView('map')
   stream(DEMO_LINES, 1400)
 })
 $('stress').addEventListener('click', () => {
   streaming++
-  store.reset(emptyBoard())
+  store.reset(freshBoard())
   setView('map')
   perf.start()
   stream(stressLines(50), 300, () => perf.stopWhenIdle())
@@ -361,6 +464,7 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'l' || k === 'L') setView('list')
   else if (k === 'm' || k === 'M') setView('map')
   else if (k === 'c' || k === 'C') setView('canvas')
+  else if (k === 's' || k === 'S') saveSlide()
   else if (k === 'Delete' || k === 'Backspace') {
     if (selected && /^(#\d|S\d)/.test(selected)) store.applyLine(`remove ${selected}`, 'person')
   } else if (k === 'Escape') select(null)
@@ -444,4 +548,4 @@ function loop(now: number): void {
 requestAnimationFrame(loop)
 
 // Handy for testing from the console.
-;(window as unknown as { rb: unknown }).rb = { store, map, canvas, list, brain, listener, stream, setView, runLine }
+;(window as unknown as { rb: unknown }).rb = { store, map, canvas, list, brain, listener, stream, setView, runLine, deck: () => deckHtml(store.board.title, store.board.slides) }

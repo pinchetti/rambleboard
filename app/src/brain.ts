@@ -94,6 +94,11 @@ export class Brain {
     }
   }
 
+  /** An instruction from the app itself, sent like "Board, …" speech. */
+  instruct(instruction: string): void {
+    this.enqueue({ kind: 'directed', req: { mode: 'directed', instruction, speech: '', earlier: this.recent() } })
+  }
+
   /** A person drew an unlabelled shape: label it from what's said around now. */
   drew(id: string, kind: string, at: number): void {
     this.shapes.push({ id, at, kind })

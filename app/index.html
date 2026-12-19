@@ -13,6 +13,7 @@
         <button id="view-map" class="on" title="Mind map (M)">Map</button>
         <button id="view-list" title="Checklist (L)">List</button>
         <button id="view-canvas" title="Drawing canvas (C)">Canvas</button>
+        <select id="template" title="Lay the map out as a mind map, priorities, pros &amp; cons, SWOT, process or timeline (or say: Board, make this a SWOT)"></select>
       </div>
       <div class="group listen" role="group" aria-label="Listening">
         <label class="opt">Listen
@@ -34,6 +35,8 @@
         <select id="library" title="Put a ready-made card on the canvas"><option value="">Card library</option></select>
       </div>
       <div class="group">
+        <button id="slide" title="Save this view as a slide (S, or say: Board, save this as a slide)">+ Slide</button>
+        <button id="slides" title="Look through, rename and export the saved slides">Slides</button>
         <button id="export-png" title="Save the current view as an image">PNG</button>
         <button id="export-html" title="Save everything as one HTML file that opens offline">Export</button>
       </div>
@@ -62,6 +65,16 @@
       <div id="cards" hidden></div>
       <div id="list" hidden></div>
       <div id="transcript" class="empty" aria-live="off"></div>
+      <aside id="strip" hidden aria-label="Slides">
+        <div class="strip-bar">
+          <strong>Slides</strong>
+          <span id="strip-count"></span>
+          <button id="present" title="Open the deck in a new tab and present it with the arrow keys">Present</button>
+          <button id="export-deck" title="Save the slides as one HTML file; print it for a PDF">Export deck</button>
+          <button id="strip-close" title="Close">×</button>
+        </div>
+        <ol id="strip-list"></ol>
+      </aside>
     </main>
 
     <form id="input" autocomplete="off">

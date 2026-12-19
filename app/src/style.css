@@ -57,6 +57,12 @@ main { position: relative; min-height: 0; }
 
 .conn { fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linecap: round; }
 .conn.cat { stroke: var(--cat); stroke-width: 2.4; }
+/* Templates (slice 5): headers and items in columns, grids or a sequence instead of a radial map. */
+#board.flat .conn { display: none; }
+#board .unplaced { display: none; }
+.flow { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; }
+.flow.line { stroke: var(--muted); stroke-width: 3; }
+.flow-head { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 
 .tick { fill: none; stroke: var(--tick); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; transition: stroke 1s; }
 .tick.auto { stroke: var(--tick-auto); }
@@ -82,7 +88,7 @@ main { position: relative; min-height: 0; }
 /* ── input + status ────────────────────────────────────── */
 #input { display: flex; gap: 8px; padding: 8px 14px; border-top: 1px solid #00000014; }
 #line { flex: 1; font: 15px var(--ui); padding: 7px 10px; border-radius: 6px; border: 1px solid #00000026; }
-#log { position: fixed; left: 14px; bottom: 110px; z-index: 5; font-size: 12px; color: #a33; max-width: 60vw; pointer-events: none; }
+#log { position: fixed; left: 14px; bottom: 110px; z-index: 7; font-size: 12px; color: #a33; max-width: 60vw; pointer-events: none; }
 #log div { background: #fff8; padding: 1px 4px; }
 #perf { position: fixed; right: 14px; bottom: 110px; font: 11px ui-monospace, monospace; color: var(--muted); text-align: right; white-space: pre; }
 
@@ -134,3 +140,16 @@ body.talking .listen select { background: var(--accent); color: #fff; }
 #transcript.empty { opacity: 0; }
 #transcript .partial { color: #ffffffa0; font-style: italic; }
 #status { align-self: center; font-size: 11px; color: var(--muted); max-width: 40vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Slides (slice 6): a strip along the bottom of the board. */
+#strip { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 6; background: #fffdf8; border: 1.5px solid var(--ink); border-radius: 14px; box-shadow: 0 4px 18px #0002; padding: 8px 12px 10px; animation: fadein 0.2s; }
+#strip[hidden] { display: none; }
+#strip .strip-bar { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+#strip .strip-bar #strip-count { color: var(--muted); flex: 1; }
+#strip-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; gap: 12px; overflow-x: auto; }
+#strip-list li { flex: 0 0 auto; width: 200px; position: relative; }
+#strip-list img { width: 200px; aspect-ratio: 16 / 9; object-fit: contain; background: var(--paper); border: 1px solid #0002; border-radius: 8px; cursor: pointer; display: block; }
+#strip-list .n { position: absolute; left: 6px; top: 4px; font-size: 11px; color: var(--muted); }
+#strip-list .t { all: unset; display: block; font-size: 12px; margin-top: 4px; cursor: text; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 180px; }
+#strip-list .x { position: absolute; right: 4px; top: 2px; padding: 0 6px; font-size: 14px; line-height: 1.2; }
+#template { margin-left: 6px; }

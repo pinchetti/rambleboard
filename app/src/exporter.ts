@@ -2,7 +2,7 @@ import css from './style.css?raw'
 import type { Board } from './types'
 import { sandboxed } from './cards'
 
-function download(name: string, blob: Blob): void {
+export function download(name: string, blob: Blob): void {
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
   a.download = name
@@ -12,16 +12,17 @@ function download(name: string, blob: Blob): void {
   window.setTimeout(() => URL.revokeObjectURL(a.href), 5000)
 }
 
-const stamp = () => new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')
+export const stamp = () => new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')
 
-function esc(s: string): string {
+export function esc(s: string): string {
   return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 }
 
 /** A standalone copy of an on-screen SVG, with the board's styles inlined. */
-function standaloneSvg(src: SVGSVGElement, width: number, height: number): string {
+export function standaloneSvg(src: SVGSVGElement, width: number, height: number): string {
   const clone = src.cloneNode(true) as SVGSVGElement
-  clone.removeAttribute('class')
+  // Keep layout classes (e.g. "flat" for templates); drop the one that hides the view.
+  clone.classList.remove('off')
   clone.removeAttribute('style')
   clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
   clone.setAttribute('width', String(width))

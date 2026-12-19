@@ -51,9 +51,9 @@ export function tokenize(line: string): Token[] | null {
 }
 
 const REF = /^#(\d+|new\d+)$/i
-/** Anything a line can point at: items (#3), aliases (#new1), shapes (S2), links (L1), cards (C1). */
-const ANY_REF = /^(#\d+|#new\d+|[slc]\d+)$/i
-export const VERBS = ['add', 'category', 'move', 'rename', 'merge', 'tick', 'untick', 'remove', 'title', 'node', 'label', 'link'] as const
+/** Anything a line can point at: items (#3), aliases (#new1), shapes (S2), links (L1), cards (C1), slides (P1). */
+const ANY_REF = /^(#\d+|#new\d+|[slcp]\d+)$/i
+export const VERBS = ['add', 'category', 'move', 'rename', 'merge', 'tick', 'untick', 'remove', 'title', 'node', 'label', 'link', 'template'] as const
 
 function isRef(t: Token | undefined): t is Token {
   return !!t && !t.quoted && REF.test(t.v)
@@ -177,6 +177,11 @@ export function parseOp(line: string): ParseResult {
       const label = t[3] ? textArg(t[3]) : undefined
       if (t.length > 4 || (t[3] && !label)) return bad('expected an optional "label" at the end')
       return { ok: true, op: { kind: 'link', from: normRef(t[0].v), to: normRef(t[2].v), label: label ?? undefined } }
+    }
+    case 'template': {
+      const key = textArg(t[0], true)
+      if (!key || t.length > 1) return bad('expected one template name, e.g. template "swot"')
+      return { ok: true, op: { kind: 'template', key: key.toLowerCase() } }
     }
     default:
       return { ok: false, error: `unknown operation "${toks[0].v}"` }

@@ -2,6 +2,7 @@ import type { Board } from './types'
 import { AnimQueue, TICK_MS, type Task } from './anim'
 import { drawn, drawTask, svg, undrawn, writeTask } from './hand'
 import { mindmapLayout, type Pos } from './layout'
+import { TEMPLATES, columnsLayout, gridLayout, sequenceLayout, type LayoutCat } from './templates'
 import { connector, roughEllipse, roughRect, seedOf, tickPath } from './rough'
 
 const GLIDE_MS = 400
@@ -46,6 +47,11 @@ export class MindMapRenderer {
   readonly queue = new AnimQueue()
   private nodes = new Map<string, NodeView>()
   private connLayer: SVGGElement
+  private flowLayer: SVGGElement
+  private flows: SVGPathElement[] = []
+  /** Item ids in order, when the template is a process or timeline. */
+  private sequence: string[] = []
+  private seqKind: 'arrow' | 'line' = 'arrow'
   private nodeLayer: SVGGElement
   private measureEl: SVGTextElement
   private view = { x: -600, y: -320, w: 1200, h: 640 }
@@ -55,9 +61,15 @@ export class MindMapRenderer {
 
   constructor(private root: SVGSVGElement) {
     this.connLayer = svg('g', { class: 'conns' })
+    this.flowLayer = svg('g', { class: 'flows' })
+    const defs = svg('defs')
+    const marker = svg('marker', { id: 'rb-arrow', viewBox: '0 0 10 10', refX: '9', refY: '5', markerWidth: '7', markerHeight: '7', orient: 'auto-start-reverse' })
+    marker.append(svg('path', { d: 'M 1 1 L 9 5 L 1 9', class: 'flow-head' }))
+    defs.append(marker)
+    root.append(defs)
     this.nodeLayer = svg('g', { class: 'nodes' })
     this.measureEl = svg('text', { class: 'measure', x: '-9999', y: '-9999' })
-    root.append(this.connLayer, this.nodeLayer, this.measureEl)
+    root.append(this.connLayer, this.flowLayer, this.nodeLayer, this.measureEl)
     root.addEventListener('pointerdown', (e) => {
       if (e.target === root) this.onSelect(null)
     })
@@ -268,15 +280,44 @@ export class MindMapRenderer {
     for (const n of [...this.nodes.values()]) if (!live.has(n.key)) this.leave(n)
     if (this.selected && !this.nodes.has(this.selected)) this.select(null)
 
-    const pos = mindmapLayout(
-      board.categories.map((c) => ({ key: c.key, items: board.items.filter((i) => i.category === c.key).map((i) => i.id) })),
-    )
+    const pos = this.layout(board)
     const now = performance.now()
     for (const n of this.nodes.values()) {
       const p = pos.get(n.key)
+      n.g.classList.toggle('unplaced', !p)
       if (p) this.setTarget(n, p, now)
     }
     this.fitCamera()
+  }
+
+  /** Positions for the board's template. Nodes left out (e.g. headers in a process) are hidden. */
+  private layout(board: Board): Map<string, Pos> {
+    const t = TEMPLATES[board.template] ?? TEMPLATES.mindmap
+    this.root.classList.toggle('flat', t.shape !== 'radial')
+    this.sequence = []
+    if (t.shape === 'radial') {
+      return mindmapLayout(
+        board.categories.map((c) => ({ key: c.key, items: board.items.filter((i) => i.category === c.key).map((i) => i.id) })),
+      )
+    }
+    const width = (key: string) => this.nodes.get(key)?.w ?? 0
+    if (t.shape === 'sequence') {
+      this.sequence = board.items.map((i) => i.id)
+      this.seqKind = t.key === 'timeline' ? 'line' : 'arrow'
+      return sequenceLayout(board.items.map((i) => ({ id: i.id, w: width(i.id) })))
+    }
+    // The template's own categories first, in its order (even when empty); then any others with items.
+    const own = t.categories.map((n) => n.trim().toLowerCase().replace(/\s+/g, ' '))
+    const ordered = [
+      ...own.map((k) => board.categories.find((c) => c.key === k)).filter((c) => !!c),
+      ...board.categories.filter((c) => !own.includes(c.key) && board.items.some((i) => i.category === c.key)),
+    ]
+    const cats: LayoutCat[] = ordered.map((c) => ({
+      key: c.key,
+      w: width(`cat:${c.key}`),
+      items: board.items.filter((i) => i.category === c.key).map((i) => ({ id: i.id, w: width(i.id) })),
+    }))
+    return t.shape === 'grid' ? gridLayout(cats) : columnsLayout(cats)
   }
 
   private setTarget(n: NodeView, p: Pos, now: number): void {
@@ -310,6 +351,7 @@ export class MindMapRenderer {
   private fitCamera(): void {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
     for (const n of this.nodes.values()) {
+      if (n.g.classList.contains('unplaced')) continue
       const { x, y } = n.to
       let l = x - n.w / 2, r = x + n.w / 2, hh = n.kind === 'root' ? ROOT_RY : 24
       if (n.kind === 'item') {
@@ -357,11 +399,48 @@ export class MindMapRenderer {
       const b = this.inPoint(n)
       n.conn.setAttribute('d', connector(a.x, a.y, b.x, b.y))
     }
+    this.drawFlows()
     const k = this.queue.reduced ? 1 : Math.min(1, dt / 250)
     const v = this.view, tg = this.target
     if (Math.abs(v.x - tg.x) + Math.abs(v.y - tg.y) + Math.abs(v.w - tg.w) + Math.abs(v.h - tg.h) > 0.5) {
       v.x += (tg.x - v.x) * k; v.y += (tg.y - v.y) * k; v.w += (tg.w - v.w) * k; v.h += (tg.h - v.h) * k
       this.applyView()
+    }
+  }
+
+  /**
+   * Arrows (process) or a line (timeline) joining consecutive items. A new one draws in after
+   * both its ends, like any connector; one that wraps to the next row curves down instead of
+   * cutting back across the row.
+   */
+  private drawFlows(): void {
+    const steps = this.sequence.map((id) => this.nodes.get(id)).filter((n): n is NodeView => !!n)
+    const need = Math.max(0, steps.length - 1)
+    while (this.flows.length < need) {
+      const el = svg('path', { class: 'flow', pathLength: '1' })
+      this.flowLayer.append(el)
+      this.flows.push(el)
+      if (this.queue.reduced) drawn(el)
+      else {
+        undrawn(el)
+        this.queue.push(drawTask(() => el))
+      }
+    }
+    while (this.flows.length > need) this.flows.pop()!.remove()
+    for (let i = 0; i < need; i++) {
+      const a = steps[i], b = steps[i + 1], el = this.flows[i]
+      el.setAttribute('class', `flow ${this.seqKind}`)
+      if (this.seqKind === 'arrow') el.setAttribute('marker-end', 'url(#rb-arrow)')
+      else el.removeAttribute('marker-end')
+      const sameRow = Math.abs(a.to.y - b.to.y) < 1
+      if (sameRow) {
+        el.setAttribute('d', connector(a.cur.x + a.w + 6, a.cur.y, b.cur.x - 6, b.cur.y))
+      } else {
+        const ax = a.cur.x + a.w / 2, ay = a.cur.y + ITEM_H / 2 + 4
+        const bx = b.cur.x + b.w / 2, by = b.cur.y - ITEM_H / 2 - 6
+        const mid = (ay + by) / 2
+        el.setAttribute('d', `M ${ax.toFixed(1)} ${ay.toFixed(1)} C ${ax.toFixed(1)} ${mid.toFixed(1)} ${bx.toFixed(1)} ${mid.toFixed(1)} ${bx.toFixed(1)} ${by.toFixed(1)}`)
+      }
     }
   }
 
