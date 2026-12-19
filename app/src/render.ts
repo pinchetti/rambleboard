@@ -2,7 +2,8 @@ import type { Board } from './types'
 import { AnimQueue, TICK_MS, type Task } from './anim'
 import { drawn, drawTask, svg, undrawn, writeTask } from './hand'
 import { mindmapLayout, type Pos } from './layout'
-import { TEMPLATES, columnsLayout, gridLayout, sequenceLayout, type LayoutCat } from './templates'
+import { TEMPLATES, columnsLayout, gridLayout, sequenceLayout, treeLayout, type LayoutCat, type TreeNode } from './templates'
+import { allInOrder, itemsInOrder } from './board'
 import { connector, roughEllipse, roughRect, seedOf, tickPath } from './rough'
 
 const GLIDE_MS = 400
@@ -122,7 +123,8 @@ export class MindMapRenderer {
     return { x: n.cur.x, y: n.cur.y }
   }
   private outPoint(n: NodeView, side: 1 | -1): XY {
-    if (n.kind === 'root') return { x: n.cur.x + side * (n.w / 2), y: n.cur.y }
+    // Items are drawn from their anchor outwards; categories and the title are centred.
+    if (n.kind === 'item') return { x: n.cur.x + n.side * n.w, y: n.cur.y }
     return { x: n.cur.x + side * (n.w / 2), y: n.cur.y }
   }
 
@@ -254,9 +256,12 @@ export class MindMapRenderer {
       if (!this.nodes.has(key)) this.enter(this.create(key, 'cat', c.name, 'root'), instant)
     }
 
+    // In a hierarchy an item hangs off its parent item; elsewhere every item hangs off its category.
+    const tree = (TEMPLATES[board.template] ?? TEMPLATES.mindmap).shape === 'tree'
+    const ids = new Set(board.items.map((i) => i.id))
     for (const it of board.items) {
       live.add(it.id)
-      const parent = `cat:${it.category}`
+      const parent = tree && it.parent && ids.has(it.parent) ? it.parent : `cat:${it.category}`
       let n = this.nodes.get(it.id)
       if (!n) {
         n = this.create(it.id, 'item', it.text, parent)
@@ -293,18 +298,37 @@ export class MindMapRenderer {
   /** Positions for the board's template. Nodes left out (e.g. headers in a process) are hidden. */
   private layout(board: Board): Map<string, Pos> {
     const t = TEMPLATES[board.template] ?? TEMPLATES.mindmap
-    this.root.classList.toggle('flat', t.shape !== 'radial')
+    this.root.classList.toggle('flat', t.shape !== 'radial' && t.shape !== 'tree')
     this.sequence = []
     if (t.shape === 'radial') {
       return mindmapLayout(
-        board.categories.map((c) => ({ key: c.key, items: board.items.filter((i) => i.category === c.key).map((i) => i.id) })),
+        board.categories.map((c) => {
+          const order = itemsInOrder(board, c.key)
+          return { key: c.key, items: order.map((e) => e.item.id), depths: order.map((e) => e.depth) }
+        }),
       )
     }
     const width = (key: string) => this.nodes.get(key)?.w ?? 0
     if (t.shape === 'sequence') {
-      this.sequence = board.items.map((i) => i.id)
+      const order = allInOrder(board).map((e) => e.item.id)
+      this.sequence = order
       this.seqKind = t.key === 'timeline' ? 'line' : 'arrow'
-      return sequenceLayout(board.items.map((i) => ({ id: i.id, w: width(i.id) })))
+      return sequenceLayout(order.map((id) => ({ id, w: width(id) })))
+    }
+    if (t.shape === 'tree') {
+      const cats = board.categories.map((c) => {
+        const order = itemsInOrder(board, c.key)
+        const nodes = new Map<string, TreeNode>(order.map((e) => [e.item.id, { id: e.item.id, w: width(e.item.id), children: [] }]))
+        const tops: TreeNode[] = []
+        for (const e of order) {
+          const n = nodes.get(e.item.id)!
+          const p = e.depth > 1 && e.item.parent ? nodes.get(e.item.parent) : undefined
+          if (p) p.children.push(n)
+          else tops.push(n)
+        }
+        return { key: c.key, w: width(`cat:${c.key}`), items: tops }
+      })
+      return treeLayout(width('root'), cats)
     }
     // The template's own categories first, in its order (even when empty); then any others with items.
     const own = t.categories.map((n) => n.trim().toLowerCase().replace(/\s+/g, ' '))
@@ -315,7 +339,7 @@ export class MindMapRenderer {
     const cats: LayoutCat[] = ordered.map((c) => ({
       key: c.key,
       w: width(`cat:${c.key}`),
-      items: board.items.filter((i) => i.category === c.key).map((i) => ({ id: i.id, w: width(i.id) })),
+      items: itemsInOrder(board, c.key).map((e) => ({ id: e.item.id, w: width(e.item.id), depth: e.depth })),
     }))
     return t.shape === 'grid' ? gridLayout(cats) : columnsLayout(cats)
   }

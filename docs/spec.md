@@ -205,17 +205,16 @@ users · person · model (AI) · harness/agent · file · folder · database · 
 
 **Cut line if time runs out:** cards (slice 3) go first; the board works without them, and a prepared explainer can be shared from a browser tab instead.
 
-Slices 0–4 were built by 19 Dec, so the first two "after" items moved forward as slices 5 and 6. Neither is needed on 14 Jan; both are opt-in and leave the mind map as the default.
+Slices 0–4 were built by 19 Dec, so the "after" items moved forward as slices 5–8. Neither is needed on 14 Jan; both are opt-in and leave the mind map as the default.
 
 | Slice | What | Done when |
 |---|---|---|
 | **5. Templates** | The same items laid out as a **priorities board** (Next · Need from you · Done), **pros & cons**, **SWOT** (2×2), a **process** (steps joined by arrows) or a **timeline**, besides the mind map. Switch by voice ("Board, make this a SWOT"), the toolbar, or the model's `template "swot"` line. A template's categories appear at once, even empty; items in other categories stay visible. The model is told the template and files new items into its categories. | Switching template re-lays the same items with the usual glide, nothing lost; undo switches back. |
 | **6. Slides** | **Save view as slide** (`S`, or "Board, save this as a slide"): a frozen copy of the map or canvas, including its cards. A slide strip to look through, rename and delete them. **Deck export**: one self-contained HTML file, arrow keys to present, prints one slide per page for PDF. | Five slides saved during a session export as a deck that opens offline and prints to a 5-page PDF. |
+| **7. Hierarchy** | Items can sit **under other items** (up to 5 levels): `add "text" under #3`, `move #4 under #2`. Every view shows it (indented in the map, list and export); the new **Hierarchy** template draws it as a tree read left to right. Removing an item lifts what was under it; moving one takes its branch along; loops are refused. | A spoken breakdown ("under marketing that's Instagram and the newsletter") becomes a branch; switching to Hierarchy shows the tree with nothing lost. |
 
 ### After 14 January
 
-- Templates still to come: hierarchy (deeper than the mind map's two levels).
-- Slides: PPTX export.
 - "What am I missing?" ghost suggestions on any template.
 - Lessons from the clinic: what members wished it had done (collect them as GitHub issues).
 

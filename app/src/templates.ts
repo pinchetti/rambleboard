@@ -4,9 +4,9 @@
  * the items themselves don't change, so switching back and forth loses nothing.
  */
 
-export type TemplateKey = 'mindmap' | 'priorities' | 'proscons' | 'swot' | 'process' | 'timeline'
+export type TemplateKey = 'mindmap' | 'priorities' | 'proscons' | 'swot' | 'process' | 'timeline' | 'hierarchy'
 
-export type LayoutShape = 'radial' | 'columns' | 'grid' | 'sequence'
+export type LayoutShape = 'radial' | 'columns' | 'grid' | 'sequence' | 'tree'
 
 export interface Template {
   key: TemplateKey
@@ -46,6 +46,11 @@ export const TEMPLATES: Record<TemplateKey, Template> = {
     hint: 'Each item is one step, in the order it happens, filed in Steps. Start each step with a verb.',
     says: ['process', 'flow', 'workflow', 'steps'],
   },
+  hierarchy: {
+    key: 'hierarchy', name: 'Hierarchy', shape: 'tree', categories: [],
+    hint: 'A tree read left to right: categories are the main branches; put each detail under the item it belongs to (add "text" under #N, move #N under #M), up to 5 levels.',
+    says: ['hierarchy', 'tree', 'tree diagram', 'org chart', 'organisation chart', 'organization chart', 'family tree', 'breakdown', 'structure'],
+  },
   timeline: {
     key: 'timeline', name: 'Timeline', shape: 'sequence', categories: ['Timeline'],
     hint: 'Each item is one moment, in time order, filed in Timeline. Start with the date or when, e.g. "March: launch shop".',
@@ -78,8 +83,13 @@ export interface LayoutCat {
   key: string
   /** Header width. */
   w: number
-  items: { id: string; w: number }[]
+  /** In reading order; depth 1 = straight under the header, deeper ones are indented. */
+  items: { id: string; w: number; depth?: number }[]
 }
+
+/** How far each level below the first is indented in a column. */
+export const INDENT = 28
+const indent = (d = 1) => (d - 1) * INDENT
 
 const ROW = 48
 const HEADER_GAP = 56
@@ -145,10 +155,69 @@ export function sequenceLayout(items: { id: string; w: number }[]): Map<string, 
 }
 
 function colWidth(c: LayoutCat): number {
-  return Math.max(MIN_COL, c.w, ...c.items.map((i) => i.w + TICK_ROOM))
+  return Math.max(MIN_COL, c.w, ...c.items.map((i) => i.w + TICK_ROOM + indent(i.depth)))
 }
 
 function placeColumn(out: Map<string, Pos>, c: LayoutCat, left: number, width: number, top: number): void {
   out.set(`cat:${c.key}`, { x: left + width / 2, y: top, side: 1 })
-  c.items.forEach((it, k) => out.set(it.id, { x: left, y: top + HEADER_GAP + k * ROW, side: 1 }))
+  c.items.forEach((it, k) => out.set(it.id, { x: left + indent(it.depth), y: top + HEADER_GAP + k * ROW, side: 1 }))
+}
+
+export interface TreeNode {
+  id: string
+  w: number
+  children: TreeNode[]
+}
+
+const TREE_GAP = 64
+const TREE_CAT_GAP = 20
+
+/**
+ * A hierarchy read left to right: the title, then a column of categories, then one column per
+ * level of items. Leaves take one row each; a parent sits level with the middle of its children.
+ * Column x positions come from the widest node in the column before, so long items never overlap.
+ */
+export function treeLayout(rootW: number, cats: { key: string; w: number; items: TreeNode[] }[]): Map<string, Pos> {
+  const out = new Map<string, Pos>()
+  out.set('root', { x: 0, y: 0, side: 1 })
+  // Widest node at each item level (level 0 = first column of items).
+  const widths: number[] = []
+  const measure = (n: TreeNode, lvl: number) => {
+    widths[lvl] = Math.max(widths[lvl] ?? 0, n.w + TICK_ROOM)
+    n.children.forEach((c) => measure(c, lvl + 1))
+  }
+  cats.forEach((c) => c.items.forEach((n) => measure(n, 0)))
+  const catW = Math.max(0, ...cats.map((c) => c.w))
+  const catX = rootW / 2 + TREE_GAP + catW / 2
+  const colX: number[] = [catX + catW / 2 + TREE_GAP]
+  for (let l = 1; l < widths.length; l++) colX[l] = colX[l - 1] + widths[l - 1] + TREE_GAP - TICK_ROOM / 2
+
+  let row = 0
+  const place = (n: TreeNode, lvl: number): number => {
+    let y: number
+    if (!n.children.length) y = row++ * ROW
+    else {
+      const ys = n.children.map((c) => place(c, lvl + 1))
+      y = (ys[0] + ys[ys.length - 1]) / 2
+    }
+    out.set(n.id, { x: colX[lvl], y, side: 1 })
+    return y
+  }
+  cats.forEach((c, i) => {
+    if (i > 0) row += TREE_CAT_GAP / ROW
+    let y: number
+    if (!c.items.length) y = row++ * ROW
+    else {
+      const ys = c.items.map((n) => place(n, 0))
+      y = (ys[0] + ys[ys.length - 1]) / 2
+    }
+    out.set(`cat:${c.key}`, { x: catX, y, side: 1 })
+  })
+  // Centre the whole tree on the title.
+  const ys = [...out].filter(([k]) => k !== 'root').map(([, p]) => p.y)
+  if (ys.length) {
+    const mid = (Math.min(...ys) + Math.max(...ys)) / 2
+    for (const [k, p] of out) if (k !== 'root') p.y -= mid
+  }
+  return out
 }

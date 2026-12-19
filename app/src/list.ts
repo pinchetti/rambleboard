@@ -1,4 +1,5 @@
 import type { Board } from './types'
+import { itemsInOrder } from './board'
 
 /** The same items as the mind map, as a grouped checklist. */
 export class ListView {
@@ -16,7 +17,7 @@ export class ListView {
     h.textContent = board.title
     wrap.append(h)
     for (const c of board.categories) {
-      const items = board.items.filter((i) => i.category === c.key)
+      const items = itemsInOrder(board, c.key)
       const sec = doc.createElement('section')
       const h2 = doc.createElement('h2')
       h2.textContent = c.name
@@ -24,8 +25,9 @@ export class ListView {
       h2.addEventListener('click', () => this.onSelect(`cat:${c.key}`))
       sec.append(h2)
       const ul = doc.createElement('ul')
-      for (const it of items) {
+      for (const { item: it, depth } of items) {
         const li = doc.createElement('li')
+        if (depth > 1) li.style.marginLeft = `${(depth - 1) * 28}px`
         if (!this.seen.has(it.id)) li.classList.add('new')
         if (it.ticked) li.classList.add('ticked')
         if (it.ticked && it.tickedBy === 'model') li.classList.add('auto')

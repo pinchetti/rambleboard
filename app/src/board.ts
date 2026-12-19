@@ -5,6 +5,8 @@ import { isTemplate, TEMPLATES } from './templates'
 
 export const OTHER = 'Other'
 export const MAX_TEXT = 120
+/** Levels of items under a category (a hierarchy deeper than this stops being readable). */
+export const MAX_DEPTH = 5
 const HISTORY = 500
 
 export function catKey(name: string): string {
@@ -48,6 +50,73 @@ function ensureCategory(b: Board, name: string): Category {
     b.categories.push(c)
   }
   return c
+}
+
+const childrenOf = (b: Board, id: string) => b.items.filter((i) => i.parent === id)
+
+/** An item and everything under it. */
+function subtree(b: Board, id: string): Item[] {
+  const out: Item[] = []
+  const walk = (pid: string) => {
+    for (const c of childrenOf(b, pid)) {
+      out.push(c)
+      walk(c.id)
+    }
+  }
+  const top = b.items.find((i) => i.id === id)
+  if (top) {
+    out.push(top)
+    walk(id)
+  }
+  return out
+}
+
+/** 1 for an item straight under its category, 2 for one under that, and so on. */
+export function depthOf(b: Board, item: Item): number {
+  let d = 1
+  let p = item.parent
+  while (p && d <= MAX_DEPTH + 1) {
+    const up = b.items.find((i) => i.id === p)
+    if (!up) break
+    d++
+    p = up.parent
+  }
+  return d
+}
+
+/** How many levels an item's branch spans (1 for a leaf). */
+function heightOf(b: Board, id: string): number {
+  const kids = childrenOf(b, id)
+  return 1 + (kids.length ? Math.max(...kids.map((k) => heightOf(b, k.id))) : 0)
+}
+
+/**
+ * A category's items in reading order: each parent followed by everything under it, with its
+ * depth (1 = straight under the category). Items whose parent is missing count as top level.
+ */
+export function itemsInOrder(b: Board, category: string): { item: Item; depth: number }[] {
+  const mine = b.items.filter((i) => i.category === category)
+  const ids = new Set(mine.map((i) => i.id))
+  const out: { item: Item; depth: number }[] = []
+  const walk = (parent: string | undefined, depth: number) => {
+    for (const it of mine) {
+      const top = parent === undefined ? !it.parent || !ids.has(it.parent) : it.parent === parent
+      if (!top) continue
+      out.push({ item: it, depth })
+      walk(it.id, depth + 1)
+    }
+  }
+  walk(undefined, 1)
+  return out
+}
+
+/** Every item in reading order: categories in board order, each one's tree depth-first. */
+export function allInOrder(b: Board): { item: Item; depth: number }[] {
+  const seen = new Set<string>()
+  const out: { item: Item; depth: number }[] = []
+  for (const c of b.categories) for (const e of itemsInOrder(b, c.key)) if (!seen.has(e.item.id)) (seen.add(e.item.id), out.push(e))
+  for (const it of b.items) if (!seen.has(it.id)) out.push({ item: it, depth: 1 })
+  return out
 }
 
 type Resolved = { ok: true; item: Item } | { ok: false; error: string }
@@ -102,9 +171,16 @@ export function applyOp(board: Board, op: Op, actor: Actor, aliases: Aliases = n
       if (op.alias && aliases.has(op.alias)) return fail(`add: alias ${op.alias} already used`)
       const dupe = b.items.find((i) => norm(i.text) === norm(text))
       if (dupe) return fail(`add: duplicate of ${dupe.id}`)
-      const cat = ensureCategory(b, op.category?.trim() || OTHER)
+      let parent: Item | undefined
+      if (op.under) {
+        const u = ref(op.under)
+        if (!u.ok) return fail(`add: ${u.error}`)
+        if (depthOf(b, u.item) >= MAX_DEPTH) return fail(`add: ${u.item.id} is already ${MAX_DEPTH} levels deep`)
+        parent = u.item
+      }
+      const catKeyOf = parent ? parent.category : ensureCategory(b, op.category?.trim() || OTHER).key
       const id = `#${b.nextId++}`
-      b.items.push({ id, text, category: cat.key, ticked: false, notes: [], createdBy: actor })
+      b.items.push({ id, text, category: catKeyOf, ticked: false, notes: [], createdBy: actor, ...(parent ? { parent: parent.id } : {}) })
       if (op.alias) aliases.set(op.alias, id)
       return { ok: true, board: b, created: id, touched: id }
     }
@@ -117,7 +193,22 @@ export function applyOp(board: Board, op: Op, actor: Actor, aliases: Aliases = n
     case 'move': {
       const r = ref(op.ref)
       if (!r.ok) return fail(`move: ${r.error}`)
-      r.item.category = ensureCategory(b, op.category).key
+      // The item leaves its parent; everything under it comes along.
+      const key = ensureCategory(b, op.category).key
+      for (const it of subtree(b, r.item.id)) it.category = key
+      delete r.item.parent
+      return { ok: true, board: b, touched: r.item.id }
+    }
+    case 'nest': {
+      const r = ref(op.ref)
+      if (!r.ok) return fail(`move: ${r.error}`)
+      const u = ref(op.under)
+      if (!u.ok) return fail(`move: ${u.error}`)
+      const branch = subtree(b, r.item.id)
+      if (branch.some((i) => i.id === u.item.id)) return fail(`move: ${u.item.id} is ${u.item.id === r.item.id ? 'the same item' : `under ${r.item.id}`}`)
+      if (depthOf(b, u.item) + heightOf(b, r.item.id) > MAX_DEPTH) return fail(`move: that would go deeper than ${MAX_DEPTH} levels`)
+      r.item.parent = u.item.id
+      for (const it of branch) it.category = u.item.category
       return { ok: true, board: b, touched: r.item.id }
     }
     case 'rename': {
@@ -134,7 +225,13 @@ export function applyOp(board: Board, op: Op, actor: Actor, aliases: Aliases = n
       const dst = ref(op.into)
       if (!dst.ok) return fail(`merge: ${dst.error}`)
       if (src.item.id === dst.item.id) return fail('merge: an item cannot merge into itself')
+      if (subtree(b, src.item.id).some((i) => i.id === dst.item.id)) return fail(`merge: ${dst.item.id} is under ${src.item.id}`)
       dst.item.notes.push(src.item.text, ...src.item.notes)
+      // What sat under the merged item now sits under the one it merged into.
+      for (const c of childrenOf(b, src.item.id)) {
+        c.parent = dst.item.id
+        for (const it of subtree(b, c.id)) it.category = dst.item.category
+      }
       b.items = b.items.filter((i) => i.id !== src.item.id)
       b.gone[src.item.id] = `was merged into ${dst.item.id}`
       return { ok: true, board: b, touched: dst.item.id }
@@ -168,6 +265,11 @@ export function applyOp(board: Board, op: Op, actor: Actor, aliases: Aliases = n
       } else {
         const r = ref(id)
         if (!r.ok) return fail(`remove: ${r.error}`)
+        // Removing one item never takes others with it: what was under it moves up a level.
+        for (const c of childrenOf(b, r.item.id)) {
+          if (r.item.parent) c.parent = r.item.parent
+          else delete c.parent
+        }
         b.items = b.items.filter((i) => i.id !== r.item.id)
       }
       b.gone[id] = 'was removed'

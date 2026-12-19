@@ -102,8 +102,12 @@ export function parseOp(line: string): ParseResult {
       const text = textArg(t[k])
       if (!text) return bad('expected "text"')
       let category: string | undefined
+      if (t[k + 1] && !t[k + 1].quoted && t[k + 1].v.toLowerCase() === 'under') {
+        if (!isRef(t[k + 2]) || t.length > k + 3) return bad('expected: under #4')
+        return { ok: true, op: { kind: 'add', text, alias, under: t[k + 2].v.toLowerCase() } }
+      }
       if (t[k + 1]) {
-        if (t[k + 1].v.toLowerCase() !== 'in' || t[k + 1].quoted) return bad('expected: in "category"')
+        if (t[k + 1].v.toLowerCase() !== 'in' || t[k + 1].quoted) return bad('expected: in "category" or under #4')
         const c = textArg(t[k + 2], true)
         if (!c) return bad('expected a category after "in"')
         category = c
@@ -121,7 +125,11 @@ export function parseOp(line: string): ParseResult {
     }
     case 'move': {
       if (!isRef(t[0])) return bad('expected an item id like #4')
-      if (t[1]?.v.toLowerCase() !== 'to') return bad('expected: to "category"')
+      if (t[1]?.v.toLowerCase() === 'under' && !t[1].quoted) {
+        if (!isRef(t[2]) || t.length > 3) return bad('expected: move #4 under #2')
+        return { ok: true, op: { kind: 'nest', ref: t[0].v.toLowerCase(), under: t[2].v.toLowerCase() } }
+      }
+      if (t[1]?.v.toLowerCase() !== 'to') return bad('expected: to "category" or under #2')
       const c = textArg(t[2], true)
       if (!c || t.length > 3) return bad('expected one category')
       return { ok: true, op: { kind: 'move', ref: t[0].v.toLowerCase(), category: c } }

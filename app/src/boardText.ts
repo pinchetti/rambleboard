@@ -1,5 +1,6 @@
 import { TEMPLATES } from './templates'
 import type { Board } from './types'
+import { allInOrder } from './board'
 
 /** The board as the model sees it: short, stable ids, nothing it doesn't need. */
 export function boardText(b: Board, opts: { canvas?: boolean } = {}): string {
@@ -10,7 +11,8 @@ export function boardText(b: Board, opts: { canvas?: boolean } = {}): string {
   const cat = (k: string) => b.categories.find((c) => c.key === k)?.name ?? k
   if (b.items.length) {
     lines.push('Items:')
-    for (const i of b.items) lines.push(`${i.id} [${cat(i.category)}] ${i.text}${i.ticked ? ' (ticked)' : ''}`)
+    for (const { item: i } of allInOrder(b))
+      lines.push(`${i.id} [${cat(i.category)}] ${i.text}${i.parent ? ` (under ${i.parent})` : ''}${i.ticked ? ' (ticked)' : ''}`)
   } else lines.push('Items: none yet')
   if (opts.canvas !== false) {
     if (b.shapes.length) {

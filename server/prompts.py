@@ -15,13 +15,15 @@ Each line is applied the moment you finish writing it, so put the most important
 OPERATIONS
 add "text" in "Category"          new item on the list / mind map (text: max 8 words)
 add #new1 "text" in "Category"    same, with an alias you can use in later lines of this reply
+add "text" under #3               new item that is a detail or part of item #3 (same category)
 category "Name"                   create an empty category
-move #4 to "Category"             re-file an item
+move #4 to "Category"             re-file an item (anything under it comes along)
+move #4 under #2                  #4 is a detail or part of #2
 rename #2 "better text"           improve an item's wording
 merge #7 into #2                  two items are the same thing (keeps both texts)
 tick #3                           this item has now been dealt with
 title "text"                      the board's title
-template "swot"                   lay the board out as: mindmap, priorities, proscons, swot, process or timeline
+template "swot"                   lay the board out as: mindmap, priorities, proscons, swot, process, timeline or hierarchy
 node "Label" icon=ICON            new box on the drawing canvas
 node #new2 "Label" icon=ICON near S1    same, placed next to shape S1
 label S4 "Label" icon=ICON        put a label (and icon) on a shape someone drew
@@ -39,6 +41,7 @@ RULES
 - "X is my biggest problem" is emphasis, not an issue: no item for it. The specifics that follow are the items.
 - Categories: short (1-2 words), plain, reused where possible (e.g. Email, Social media, Money, Clients, Admin, Tech, Time). 3 to 7 categories is a good board.
 - Ticks: only tick an open item when the speech clearly shows it has just been covered or solved.
+- Detail: when someone breaks a point down ("and under marketing that's Instagram and the newsletter"), put the parts under it with add ... under. Items marked (under #N) are part of #N. Keep it shallow: most items sit straight in a category.
 - Templates: if the board shows "Template:", file new items only in that template's categories, following its note. Switch template only when told to ("Board, make this a SWOT"). When told to sort existing items into a template, use template then move.
 
 MODES (the user message says which)

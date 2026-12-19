@@ -14,6 +14,8 @@ export interface Item {
   /** Text kept from items merged into this one. */
   notes: string[]
   createdBy: Actor
+  /** The item this one sits under (spec slice 7). Always in the same category as its parent. */
+  parent?: string
 }
 
 export interface Category {
@@ -102,9 +104,10 @@ export type NewSlide = Omit<Slide, 'id'>
 
 /** One board operation. The first group is the wire format (one per line); the rest are local. */
 export type Op =
-  | { kind: 'add'; text: string; category?: string; alias?: string }
+  | { kind: 'add'; text: string; category?: string; alias?: string; under?: string }
   | { kind: 'category'; name: string }
   | { kind: 'move'; ref: string; category: string }
+  | { kind: 'nest'; ref: string; under: string }
   | { kind: 'rename'; ref: string; text: string }
   | { kind: 'merge'; ref: string; into: string }
   | { kind: 'tick'; ref: string }

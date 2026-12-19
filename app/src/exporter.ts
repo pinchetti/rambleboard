@@ -1,6 +1,7 @@
 import css from './style.css?raw'
 import type { Board } from './types'
 import { sandboxed } from './cards'
+import { itemsInOrder } from './board'
 
 export function download(name: string, blob: Blob): void {
   const a = document.createElement('a')
@@ -64,9 +65,9 @@ export function exportHtml(board: Board, mapSvg: SVGSVGElement, canvasSvg: SVGSV
   const cat = (k: string) => board.categories.find((c) => c.key === k)?.name ?? k
   const list = board.categories
     .map((c) => {
-      const items = board.items.filter((i) => i.category === c.key)
+      const items = itemsInOrder(board, c.key)
       return `<section><h2>${esc(c.name)}</h2><ul>${items
-        .map((i) => `<li class="${i.ticked ? 'ticked' : ''}"><span class="tickbox">${i.ticked ? '✓' : ''}</span><span class="text">${esc(i.text)}</span></li>`)
+        .map(({ item: i, depth }) => `<li class="${i.ticked ? 'ticked' : ''}"${depth > 1 ? ` style="margin-left:${(depth - 1) * 28}px"` : ''}><span class="tickbox">${i.ticked ? '✓' : ''}</span><span class="text">${esc(i.text)}</span></li>`)
         .join('')}</ul></section>`
     })
     .join('')

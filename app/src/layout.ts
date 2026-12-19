@@ -23,7 +23,11 @@ export const DEFAULT_LAYOUT: LayoutOpts = { catX: 250, itemX: 420, row: 48, gap:
 export interface CatInput {
   key: string
   items: string[]
+  /** Depth of each item (1 = straight under the category); deeper ones step outwards. */
+  depths?: number[]
 }
+
+const INDENT = 28
 
 export function mindmapLayout(cats: CatInput[], o: LayoutOpts = DEFAULT_LAYOUT): Map<string, Pos> {
   const out = new Map<string, Pos>()
@@ -40,7 +44,7 @@ export function mindmapLayout(cats: CatInput[], o: LayoutOpts = DEFAULT_LAYOUT):
     list.forEach((c, i) => {
       const h = heights[i]
       out.set(`cat:${c.key}`, { x: side * o.catX, y: top + h / 2, side })
-      c.items.forEach((id, k) => out.set(id, { x: side * o.itemX, y: top + (k + 0.5) * o.row, side }))
+      c.items.forEach((id, k) => out.set(id, { x: side * (o.itemX + ((c.depths?.[k] ?? 1) - 1) * INDENT), y: top + (k + 0.5) * o.row, side }))
       top += h + o.gap
     })
   }

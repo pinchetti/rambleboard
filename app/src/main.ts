@@ -167,9 +167,14 @@ function setTemplate(key: TemplateKey): void {
   const t = TEMPLATES[key]
   const own = new Set(t.categories.map((c) => c.toLowerCase()))
   const stray = store.board.items.filter((i) => !own.has(i.category))
-  if (t.categories.length && stray.length && statusState.model !== 'offline (type to add)') {
+  const online = statusState.model !== 'offline (type to add)'
+  if (t.categories.length && stray.length && online) {
     brain.instruct(
       `The board is now a ${t.name}. Move each existing item into one of ${t.categories.map((c) => `"${c}"`).join(', ')} where it clearly fits; leave the rest where they are. Don't add anything.`,
+    )
+  } else if (t.shape === 'tree' && store.board.items.length > 2 && !store.board.items.some((i) => i.parent) && online) {
+    brain.instruct(
+      `The board is now a hierarchy. Where an item is clearly a detail or part of another item in the same category, move it under that item (move #N under #M). Leave the rest where they are. Don't add anything.`,
     )
   }
 }
