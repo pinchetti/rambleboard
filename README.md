@@ -8,9 +8,9 @@ Rambleboard listens to a conversation and builds the board while people talk: is
 
 **Status:** pre-alpha, being built in the open. First live use: a small-business clinic on Zoom, 14 January 2027.
 
-**Slice 0 is in:** the animated mind map and list, ticks, undo and typed input. No speech yet; you type, or press *Play demo* to watch a scripted intake stream in.
+**Working now (slices 0–4):** listening to the room, grouping issues into a mind map or list, an architecture canvas that builds itself from what the presenter says, draw-and-speak labelling, ticks, sandboxed explainer cards, and export. Not yet tried in a real meeting.
 
-## What it will do
+## What it does
 
 - **Listen to the room.** Your microphone plus your meeting's audio, transcribed locally.
 - **Group what people say** into a mind map, or a list, one key away.
@@ -23,14 +23,36 @@ Read the full [spec](docs/spec.md).
 
 ## Run it
 
+You need Node 20+, Python 3.11+ and Chrome or Edge.
+
+**1. The service** (speech-to-text and model calls, on 127.0.0.1:8790):
+
+```
+python -m venv server/.venv
+server/.venv/Scripts/pip install -r server/requirements.txt    # macOS/Linux: server/.venv/bin/pip
+ant auth login        # or copy .env.example to .env and set ANTHROPIC_API_KEY
+server/.venv/Scripts/python server/app.py
+```
+
+The first start downloads the Whisper speech model (about 500 MB for `small.en`).
+
+**2. The board:**
+
 ```
 cd app
 npm install
-npm run dev      # http://127.0.0.1:5181
-npm test
+npm run dev           # http://127.0.0.1:5181
 ```
 
-Type `Email: too many newsletters` to add an item, or an operation such as `tick #3`. Keys: `M` map, `L` list, `T` tick the selected item, `Z` undo, `Shift+Z` redo, `Delete` remove, `/` jump to the input. Set *Acting as* to `model` to see what the model is and isn't allowed to do.
+The board also works without the service: you type, and nothing is heard or generated.
+
+**Using it.** Pick **Listen → room** for everyone at once, or **push-to-talk** and hold Space. Type `Email: too many newsletters` to add an item by hand, an operation such as `tick #3`, or `> some words` to send words as if they'd been spoken. Say "Board, …" to give an instruction ("Board, switch to the canvas", "Board, show me how a context window fills up"). Keys: `M` map, `L` list, `C` canvas, `T` tick, `Z` undo, `Shift+Z` redo, `Delete` remove, `/` jump to the input. On the canvas, draw a box or circle while you talk and it gets labelled; draw a line between two boxes to join them.
+
+Before a live session, go through the [dry-run checklist](docs/dry-run.md).
+
+**Tests:** `npm test` in `app/`, and `server/.venv/Scripts/python -m pytest server/tests`.
+
+**Rehearsing without people:** *More → Rehearse with a recording* plays an audio file through the whole pipeline as if it were the room.
 
 ## Contributing
 

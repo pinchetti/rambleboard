@@ -1,0 +1,26 @@
+import type { Board } from './types'
+
+/** The board as the model sees it: short, stable ids, nothing it doesn't need. */
+export function boardText(b: Board, opts: { canvas?: boolean } = {}): string {
+  const lines = [`Title: ${b.title}`]
+  if (b.categories.length) lines.push(`Categories: ${b.categories.map((c) => c.name).join(', ')}`)
+  const cat = (k: string) => b.categories.find((c) => c.key === k)?.name ?? k
+  if (b.items.length) {
+    lines.push('Items:')
+    for (const i of b.items) lines.push(`${i.id} [${cat(i.category)}] ${i.text}${i.ticked ? ' (ticked)' : ''}`)
+  } else lines.push('Items: none yet')
+  if (opts.canvas !== false) {
+    if (b.shapes.length) {
+      lines.push('Canvas:')
+      for (const s of b.shapes) {
+        const label = s.label ? `"${s.label}"` : 'unlabelled'
+        lines.push(`${s.id} ${s.kind} ${label}${s.icon ? ` icon=${s.icon}` : ''} at ${Math.round(s.x + s.w / 2)},${Math.round(s.y + s.h / 2)}`)
+      }
+    } else lines.push('Canvas: empty')
+    if (b.links.length) {
+      lines.push('Links:')
+      for (const l of b.links) lines.push(`${l.from} -> ${l.to}${l.label ? ` "${l.label}"` : ''}`)
+    }
+  }
+  return lines.join('\n')
+}

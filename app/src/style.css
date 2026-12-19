@@ -82,6 +82,55 @@ main { position: relative; min-height: 0; }
 /* ── input + status ────────────────────────────────────── */
 #input { display: flex; gap: 8px; padding: 8px 14px; border-top: 1px solid #00000014; }
 #line { flex: 1; font: 15px var(--ui); padding: 7px 10px; border-radius: 6px; border: 1px solid #00000026; }
-#log { position: fixed; left: 14px; bottom: 58px; font-size: 12px; color: #a33; max-width: 60vw; pointer-events: none; }
+#log { position: fixed; left: 14px; bottom: 110px; z-index: 5; font-size: 12px; color: #a33; max-width: 60vw; pointer-events: none; }
 #log div { background: #fff8; padding: 1px 4px; }
-#perf { position: fixed; right: 14px; bottom: 58px; font: 11px ui-monospace, monospace; color: var(--muted); text-align: right; white-space: pre; }
+#perf { position: fixed; right: 14px; bottom: 110px; font: 11px ui-monospace, monospace; color: var(--muted); text-align: right; white-space: pre; }
+
+/* ── toolbar extras ─────────────────────────────────────────────── */
+.bar select { font: inherit; padding: 3px 6px; border-radius: 6px; border: 1px solid #00000026; background: #fff; }
+.meter { width: 60px; height: 8px; border-radius: 4px; background: #00000012; overflow: hidden; display: inline-block; }
+.meter span { display: block; height: 100%; width: 0; background: var(--tick); transition: width 0.08s linear; }
+body.listening .listen select { border-color: var(--tick); box-shadow: 0 0 0 2px #2e9e5b33; }
+body.talking .listen select { background: var(--accent); color: #fff; }
+.more { position: relative; margin-left: auto; }
+.more summary { cursor: pointer; color: var(--muted); list-style: none; padding: 4px 10px; border: 1px solid #00000026; border-radius: 6px; background: #fff; }
+.more-panel { position: absolute; right: 0; top: 34px; z-index: 20; background: #fff; border: 1px solid #00000026; border-radius: 10px; padding: 10px; display: grid; gap: 8px; min-width: 260px; box-shadow: 0 8px 24px #0002; }
+
+/* ── canvas view ────────────────────────────────────────────────── */
+#canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; user-select: none; touch-action: none; transition: opacity 0.25s; cursor: crosshair; }
+#canvas.off { opacity: 0; pointer-events: none; }
+#board { position: absolute; inset: 0; }
+#canvas .canvas-bg { fill: #fffdf8; stroke: #00000010; stroke-width: 2; }
+#canvas .ink { fill: none; stroke: var(--accent); stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; opacity: 0.75; }
+#canvas g.shape { fill: none; stroke: none; transition: opacity 0.3s; cursor: pointer; }
+#canvas g.shape .outline { fill: #ffffffb0; stroke: var(--ink); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+#canvas g.shape.freeform .outline { fill: none; }
+#canvas g.shape.node .outline { stroke: var(--cat); }
+#canvas g.shape.selected .outline { stroke: var(--accent); stroke-width: 3.5; }
+#canvas g.shape.leaving { opacity: 0; }
+#canvas g.shape .label { font-size: 24px; stroke: none; fill: var(--ink); }
+#canvas .icon { fill: none; stroke: var(--cat); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; transition: opacity 0.2s; }
+#canvas .arrow { fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; }
+#canvas .arrowhead { fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; transition: opacity 0.15s; }
+#canvas .link-label { font-size: 17px; fill: var(--muted); paint-order: stroke; stroke: #fffdf8; stroke-width: 5px; }
+
+/* ── cards ──────────────────────────────────────────────────────── */
+#cards { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.card { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: auto; display: grid; grid-template-rows: 30px 1fr; background: #fff; border: 2.5px solid var(--ink); border-radius: 14px; box-shadow: 0 6px 18px #0002; overflow: hidden; animation: fadein 0.4s ease-out; }
+@keyframes fadein { from { opacity: 0; } }
+.card.dragging { opacity: 0.85; }
+.card-bar { display: flex; align-items: center; gap: 8px; padding: 0 6px 0 12px; background: var(--cat); color: #fff; font: 14px var(--hand); cursor: grab; }
+.card-bar span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-bar button { background: none; border: none; color: #fff; font-size: 20px; cursor: pointer; line-height: 1; }
+.card-body { position: relative; min-height: 0; display: grid; place-items: center; }
+.card-body iframe { width: 100%; height: 100%; border: 0; display: block; }
+.card-msg { font: 18px var(--hand); color: var(--muted); margin: 0; padding: 12px; text-align: center; }
+.card-msg.drawing { animation: pulse 1.2s ease-in-out infinite; }
+.card-grip { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; cursor: nwse-resize; background: linear-gradient(135deg, transparent 50%, #0003 50%); }
+@keyframes pulse { 50% { opacity: 0.4; } }
+
+/* ── transcript strip + status ──────────────────────────────────── */
+#transcript { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); max-width: min(900px, 80vw); background: #1f2a2ee0; color: #fff; border-radius: 10px; padding: 6px 14px; font-size: 15px; pointer-events: none; transition: opacity 0.3s; }
+#transcript.empty { opacity: 0; }
+#transcript .partial { color: #ffffffa0; font-style: italic; }
+#status { align-self: center; font-size: 11px; color: var(--muted); max-width: 40vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

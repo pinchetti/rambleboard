@@ -11,34 +11,63 @@
       <strong class="brand">Rambleboard</strong>
       <div class="group" role="group" aria-label="View">
         <button id="view-map" class="on" title="Mind map (M)">Map</button>
-        <button id="view-list" title="List (L)">List</button>
+        <button id="view-list" title="Checklist (L)">List</button>
+        <button id="view-canvas" title="Drawing canvas (C)">Canvas</button>
+      </div>
+      <div class="group listen" role="group" aria-label="Listening">
+        <label class="opt">Listen
+          <select id="listen" title="Room: everyone, continuously. Push-to-talk: hold Space.">
+            <option value="off">off</option>
+            <option value="room">room (everyone)</option>
+            <option value="ptt">push-to-talk (Space)</option>
+          </select>
+        </label>
+        <label class="opt" title="Also capture the computer's audio, i.e. everyone else on Zoom. The browser asks which screen to share: pick Entire screen and tick Share system audio."><input type="checkbox" id="system" checked /> meeting audio</label>
+        <span id="meter" class="meter" aria-hidden="true"><span></span></span>
       </div>
       <div class="group">
         <button id="undo" title="Undo (Z)">Undo</button>
         <button id="redo" title="Redo (Shift+Z)">Redo</button>
       </div>
       <div class="group">
-        <button id="demo" title="Play a scripted intake, as if the model were streaming it">Play demo</button>
-        <button id="stress" title="Add 50 items fast and measure frame times">Stress 50</button>
-        <button id="clear" title="New, empty board (undoable)">New board</button>
+        <button id="card" title="Ask for a free-form explainer card (or say: Board, show me …)">Card…</button>
+        <select id="library" title="Put a ready-made card on the canvas"><option value="">Card library</option></select>
       </div>
-      <label class="opt"><input type="checkbox" id="reduced" /> Reduced motion</label>
-      <label class="opt">Acting as
-        <select id="actor">
-          <option value="person">person</option>
-          <option value="model">model</option>
-        </select>
-      </label>
+      <div class="group">
+        <button id="export-png" title="Save the current view as an image">PNG</button>
+        <button id="export-html" title="Save everything as one HTML file that opens offline">Export</button>
+      </div>
+      <details class="more">
+        <summary>More</summary>
+        <div class="more-panel">
+          <button id="demo" title="Play a scripted intake, as if the model were streaming it">Play demo</button>
+          <button id="stress" title="Add 50 items fast and measure frame times">Stress 50</button>
+          <button id="clear" title="New, empty board (undoable)">New board</button>
+          <label class="opt">Rehearse with a recording <input type="file" id="file" accept="audio/*" /></label>
+          <label class="opt">speed <select id="speed"><option>1</option><option>2</option><option>4</option></select></label>
+          <label class="opt"><input type="checkbox" id="reduced" /> Reduced motion</label>
+          <label class="opt">Acting as
+            <select id="actor">
+              <option value="person">person</option>
+              <option value="model">model</option>
+            </select>
+          </label>
+        </div>
+      </details>
     </header>
 
     <main>
       <svg id="board" role="img" aria-label="Mind map"></svg>
+      <svg id="canvas" class="off" role="img" aria-label="Drawing canvas"></svg>
+      <div id="cards" hidden></div>
       <div id="list" hidden></div>
+      <div id="transcript" class="empty" aria-live="off"></div>
     </main>
 
     <form id="input" autocomplete="off">
-      <input id="line" placeholder='Type an item ("Email: too many newsletters") or an operation (tick #3). Paste several lines to stream them.' />
+      <input id="line" placeholder='Type an item ("Email: too many newsletters"), an operation (tick #3), or "> words" to say something to the board' />
       <button type="submit">Add</button>
+      <span id="status"></span>
     </form>
     <div id="log" aria-live="polite"></div>
     <div id="perf"></div>

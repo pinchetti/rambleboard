@@ -1,5 +1,6 @@
-import type { Actor, Board, Category, Item, Op } from './types'
+import type { Actor, Board, Card, Category, Item, Op, Shape } from './types'
 import { parseLoose, parseOp } from './parse'
+import { freeSpot, nodeWidth, NODE_H, validIcon } from './geometry'
 
 export const OTHER = 'Other'
 export const MAX_TEXT = 120
@@ -14,7 +15,12 @@ function norm(text: string): string {
 }
 
 export function emptyBoard(title = "What we're dealing with"): Board {
-  return { title, categories: [], items: [], gone: {}, nextId: 1 }
+  return { title, categories: [], items: [], shapes: [], links: [], cards: [], gone: {}, nextId: 1, nextShape: 1, nextLink: 1, nextCard: 1 }
+}
+
+/** Boards saved by older versions lack the canvas fields. */
+export function upgradeBoard(b: Partial<Board>): Board {
+  return { ...emptyBoard(), ...b } as Board
 }
 
 /** #newN aliases a model gives new items within one streamed reply. */
@@ -40,18 +46,38 @@ function ensureCategory(b: Board, name: string): Category {
 
 type Resolved = { ok: true; item: Item } | { ok: false; error: string }
 
-export function resolveRef(b: Board, ref: string, aliases: Aliases): Resolved {
-  let id = ref.toLowerCase()
-  if (/^#new\d+$/.test(id)) {
-    const real = aliases.get(id)
-    if (!real) return { ok: false, error: `unknown alias ${ref}` }
-    id = real
+function realId(ref: string, aliases: Aliases): { id: string } | { error: string } {
+  if (/^#new\d+$/i.test(ref)) {
+    const real = aliases.get(ref.toLowerCase())
+    return real ? { id: real } : { error: `unknown alias ${ref}` }
   }
+  return { id: ref.startsWith('#') ? ref.toLowerCase() : ref.toUpperCase() }
+}
+
+export function resolveRef(b: Board, ref: string, aliases: Aliases): Resolved {
+  const r = realId(ref, aliases)
+  if ('error' in r) return { ok: false, error: r.error }
+  const id = r.id
   const item = b.items.find((i) => i.id === id)
   if (item) return { ok: true, item }
   if (b.gone[id]) return { ok: false, error: `stale: ${id} ${b.gone[id]}` }
   return { ok: false, error: `no such item ${id}` }
 }
+
+function resolveShape(b: Board, ref: string, aliases: Aliases): { ok: true; shape: Shape } | { ok: false; error: string } {
+  const r = realId(ref, aliases)
+  if ('error' in r) return { ok: false, error: r.error }
+  const shape = b.shapes.find((s) => s.id === r.id)
+  if (shape) return { ok: true, shape }
+  if (b.gone[r.id]) return { ok: false, error: `stale: ${r.id} ${b.gone[r.id]}` }
+  return { ok: false, error: `no such shape ${r.id}` }
+}
+
+function resolveCard(b: Board, ref: string): Card | undefined {
+  return b.cards.find((c) => c.id === ref.toUpperCase())
+}
+
+const taken = (b: Board) => [...b.shapes, ...b.cards]
 
 /**
  * Apply one operation. Pure: returns a new board, never mutates the old one.
@@ -117,10 +143,105 @@ export function applyOp(board: Board, op: Op, actor: Actor, aliases: Aliases = n
     }
     case 'remove': {
       if (actor !== 'person') return fail('remove: refused, only people can remove items')
-      const r = ref(op.ref)
-      if (!r.ok) return fail(`remove: ${r.error}`)
-      b.items = b.items.filter((i) => i.id !== r.item.id)
-      b.gone[r.item.id] = 'was removed'
+      const id = op.ref.startsWith('#') ? op.ref.toLowerCase() : op.ref.toUpperCase()
+      if (id.startsWith('S')) {
+        const s = resolveShape(b, id, aliases)
+        if (!s.ok) return fail(`remove: ${s.error}`)
+        b.shapes = b.shapes.filter((x) => x.id !== id)
+        for (const l of b.links.filter((l) => l.from === id || l.to === id)) b.gone[l.id] = 'was removed'
+        b.links = b.links.filter((l) => l.from !== id && l.to !== id)
+      } else if (id.startsWith('L')) {
+        if (!b.links.some((l) => l.id === id)) return fail(`remove: no such link ${id}`)
+        b.links = b.links.filter((l) => l.id !== id)
+      } else if (id.startsWith('C')) {
+        if (!resolveCard(b, id)) return fail(`remove: no such card ${id}`)
+        b.cards = b.cards.filter((c) => c.id !== id)
+      } else {
+        const r = ref(id)
+        if (!r.ok) return fail(`remove: ${r.error}`)
+        b.items = b.items.filter((i) => i.id !== r.item.id)
+      }
+      b.gone[id] = 'was removed'
+      return { ok: true, board: b }
+    }
+    case 'node': {
+      const text = op.text.trim()
+      if (!text || text.length > 60) return fail('node: label must be 1-60 characters')
+      if (op.alias && aliases.has(op.alias)) return fail(`node: alias ${op.alias} already used`)
+      const dupe = b.shapes.find((s) => norm(s.label) === norm(text))
+      if (dupe) {
+        // Saying a component's name again shouldn't draw it twice; let later lines link to it.
+        if (op.alias) aliases.set(op.alias, dupe.id)
+        return fail(`node: "${text}" is already on the canvas as ${dupe.id}`)
+      }
+      let near: Shape | undefined
+      if (op.near) {
+        const n = resolveShape(b, op.near, aliases)
+        if (n.ok) near = n.shape
+      }
+      const icon = validIcon(op.icon)
+      const w = nodeWidth(text, icon)
+      const spot = freeSpot(w, NODE_H, taken(b), near)
+      const id = `S${b.nextShape++}`
+      b.shapes.push({ id, kind: 'box', ...spot, label: text, icon, createdBy: actor })
+      if (op.alias) aliases.set(op.alias, id)
+      return { ok: true, board: b, created: id }
+    }
+    case 'label': {
+      const s = resolveShape(b, op.ref, aliases)
+      if (!s.ok) return fail(`label: ${s.error}`)
+      const text = op.text.trim()
+      if (!text || text.length > 60) return fail('label: must be 1-60 characters')
+      s.shape.label = text
+      s.shape.icon = validIcon(op.icon) ?? s.shape.icon
+      return { ok: true, board: b }
+    }
+    case 'link': {
+      const a = resolveShape(b, op.from, aliases)
+      if (!a.ok) return fail(`link: ${a.error}`)
+      const c = resolveShape(b, op.to, aliases)
+      if (!c.ok) return fail(`link: ${c.error}`)
+      if (a.shape.id === c.shape.id) return fail('link: a shape cannot link to itself')
+      const existing = b.links.find((l) => l.from === a.shape.id && l.to === c.shape.id)
+      if (existing) {
+        if (op.label && !existing.label) existing.label = op.label.trim()
+        else return fail(`link: ${a.shape.id} -> ${c.shape.id} already exists`)
+        return { ok: true, board: b }
+      }
+      const id = `L${b.nextLink++}`
+      b.links.push({ id, from: a.shape.id, to: c.shape.id, label: op.label?.trim() ?? '', createdBy: actor })
+      return { ok: true, board: b, created: id }
+    }
+    case 'shape': {
+      if (actor !== 'person') return fail('shape: only people draw shapes')
+      const sh = op.shape
+      if (!(sh.w > 0 && sh.h > 0)) return fail('shape: empty')
+      const id = `S${b.nextShape++}`
+      b.shapes.push({ ...sh, x: Math.round(sh.x), y: Math.round(sh.y), w: Math.round(sh.w), h: Math.round(sh.h), id, label: sh.label ?? '', icon: validIcon(sh.icon), createdBy: 'person' })
+      return { ok: true, board: b, created: id }
+    }
+    case 'place': {
+      if (actor !== 'person') return fail('place: only people move things')
+      const target: { x: number; y: number; w: number; h: number } | undefined =
+        b.shapes.find((s) => s.id === op.ref) ?? resolveCard(b, op.ref)
+      if (!target) return fail(`place: no such shape or card ${op.ref}`)
+      target.x = Math.round(op.x)
+      target.y = Math.round(op.y)
+      if (op.w) target.w = Math.round(op.w)
+      if (op.h) target.h = Math.round(op.h)
+      return { ok: true, board: b }
+    }
+    case 'card': {
+      const id = `C${b.nextCard++}`
+      b.cards.push({ ...op.card, id })
+      return { ok: true, board: b, created: id }
+    }
+    case 'cardset': {
+      const c = resolveCard(b, op.ref)
+      if (!c) return fail(`card: no such card ${op.ref}`)
+      c.status = op.status
+      if (op.html !== undefined) c.html = op.html
+      c.error = op.error
       return { ok: true, board: b }
     }
   }

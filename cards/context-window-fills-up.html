@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>How a context window fills up</title>
+<style>
+  html, body { margin: 0; height: 100%; }
+  body { background: #f5f0e6; color: #1f2a2e; font: 16px 'Segoe UI', system-ui, sans-serif; display: grid; place-items: center; }
+  .wrap { width: min(600px, 94vw); }
+  h1 { font: 700 24px 'Segoe Print', 'Bradley Hand', cursive; margin: 0 0 10px; }
+  .jar { height: 190px; border: 3px solid #1f2a2e; border-top: none; border-radius: 0 0 22px 22px; position: relative; overflow: hidden; background: #fff8; }
+  .block { position: absolute; left: 10px; right: 10px; height: 32px; border-radius: 8px; display: flex; align-items: center; padding: 0 12px; font-weight: 600; color: #fff; opacity: 0; transform: translateY(-140px); transition: transform .6s cubic-bezier(.2,.9,.3,1.2), opacity .3s; }
+  .block.in { opacity: 1; transform: translateY(0); }
+  .block.out { opacity: 0; transform: translateX(-120%); }
+  .note { margin-top: 12px; min-height: 48px; font-size: 18px; }
+  .note b { color: #e2725b; }
+  button { margin-top: 6px; font: 600 15px 'Segoe UI', sans-serif; border: 2px solid #1f5c45; background: #fff; color: #1f5c45; border-radius: 999px; padding: 6px 16px; cursor: pointer; }
+  @media (prefers-reduced-motion: reduce) { .block { transition: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Claude's desk only holds so much</h1>
+  <div class="jar" id="jar"></div>
+  <div class="note" id="note"></div>
+  <button id="again">Play again</button>
+</div>
+<script>
+  const steps = [
+    ['Instructions', '#1f5c45', 'First it reads your instructions.'],
+    ['Your files', '#3b7a5e', 'Then the files you share.'],
+    ['Chat so far', '#5b8f74', 'Every message stays on the desk.'],
+    ['More chat', '#7aa58c', 'The desk fills up as you talk.'],
+    ['Even more', '#e2725b', '<b>Full.</b> The oldest things fall off.'],
+  ];
+  const jar = document.getElementById('jar'), note = document.getElementById('note');
+  let timers = [];
+  function play() {
+    timers.forEach(clearTimeout); timers = []; jar.innerHTML = ''; note.textContent = '';
+    const blocks = [];
+    steps.forEach(([label, colour, text], i) => {
+      timers.push(setTimeout(() => {
+        const b = document.createElement('div');
+        b.className = 'block'; b.textContent = label; b.style.background = colour;
+        jar.appendChild(b); blocks.push(b);
+        blocks.forEach((x, k) => x.style.bottom = (8 + (blocks.length - 1 - k) * 38) + 'px');
+        requestAnimationFrame(() => b.classList.add('in'));
+        note.innerHTML = text;
+        if (i === steps.length - 1) timers.push(setTimeout(() => blocks[0].classList.add('out'), 900));
+      }, 300 + i * 1400));
+    });
+  }
+  document.getElementById('again').onclick = play;
+  play();
+</script>
+</body>
+</html>

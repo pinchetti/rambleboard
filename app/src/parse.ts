@@ -51,10 +51,26 @@ export function tokenize(line: string): Token[] | null {
 }
 
 const REF = /^#(\d+|new\d+)$/i
-export const VERBS = ['add', 'category', 'move', 'rename', 'merge', 'tick', 'untick', 'remove', 'title'] as const
+/** Anything a line can point at: items (#3), aliases (#new1), shapes (S2), links (L1), cards (C1). */
+const ANY_REF = /^(#\d+|#new\d+|[slc]\d+)$/i
+export const VERBS = ['add', 'category', 'move', 'rename', 'merge', 'tick', 'untick', 'remove', 'title', 'node', 'label', 'link'] as const
 
 function isRef(t: Token | undefined): t is Token {
   return !!t && !t.quoted && REF.test(t.v)
+}
+function isAnyRef(t: Token | undefined): t is Token {
+  return !!t && !t.quoted && ANY_REF.test(t.v)
+}
+/** Normalise: items and aliases lower-case (#new1), shapes/links/cards upper-case (S2). */
+export function normRef(v: string): string {
+  return v.startsWith('#') ? v.toLowerCase() : v.toUpperCase()
+}
+/** Optional trailing icon=name. Returns the icon and the tokens without it. */
+function takeIcon(t: Token[]): { icon?: string; rest: Token[] } {
+  const i = t.findIndex((x) => !x.quoted && /^icon=/i.test(x.v))
+  if (i < 0) return { rest: t }
+  const icon = t[i].v.slice(5).toLowerCase()
+  return { icon: icon && icon !== 'none' ? icon : undefined, rest: t.filter((_, k) => k !== i) }
 }
 
 /** Text arguments must be quoted; a category may be a bare single word. */
@@ -122,10 +138,45 @@ export function parseOp(line: string): ParseResult {
       return { ok: true, op: { kind: 'merge', ref: t[0].v.toLowerCase(), into: t[2].v.toLowerCase() } }
     }
     case 'tick':
-    case 'untick':
-    case 'remove': {
+    case 'untick': {
       if (!isRef(t[0]) || t.length > 1) return bad('expected one item id like #4')
-      return { ok: true, op: { kind: verb as 'tick' | 'untick' | 'remove', ref: t[0].v.toLowerCase() } }
+      return { ok: true, op: { kind: verb, ref: t[0].v.toLowerCase() } }
+    }
+    case 'remove': {
+      if (!isAnyRef(t[0]) || t.length > 1) return bad('expected one id like #4 or S2')
+      return { ok: true, op: { kind: 'remove', ref: normRef(t[0].v) } }
+    }
+    case 'node': {
+      const { icon, rest } = takeIcon(t)
+      let k = 0
+      let alias: string | undefined
+      if (rest[0] && !rest[0].quoted && /^#new\d+$/i.test(rest[0].v)) {
+        alias = rest[0].v.toLowerCase()
+        k = 1
+      }
+      const text = textArg(rest[k])
+      if (!text) return bad('expected "label"')
+      let near: string | undefined
+      if (rest[k + 1]) {
+        if (rest[k + 1].v.toLowerCase() !== 'near' || !isAnyRef(rest[k + 2]) || rest.length > k + 3) return bad('expected: near S1')
+        near = normRef(rest[k + 2].v)
+      }
+      return { ok: true, op: { kind: 'node', text, icon, alias, near } }
+    }
+    case 'label': {
+      const { icon, rest } = takeIcon(t)
+      if (!isAnyRef(rest[0])) return bad('expected a shape id like S4')
+      const text = textArg(rest[1])
+      if (!text || rest.length > 2) return bad('expected "label"')
+      return { ok: true, op: { kind: 'label', ref: normRef(rest[0].v), text, icon } }
+    }
+    case 'link': {
+      // link S1 -> S2 "label"   (also accepts "to" instead of "->")
+      if (!isAnyRef(t[0]) || !t[1] || !['->', 'to', '→'].includes(t[1].v.toLowerCase()) || !isAnyRef(t[2]))
+        return bad('expected: link S1 -> S2 "label"')
+      const label = t[3] ? textArg(t[3]) : undefined
+      if (t.length > 4 || (t[3] && !label)) return bad('expected an optional "label" at the end')
+      return { ok: true, op: { kind: 'link', from: normRef(t[0].v), to: normRef(t[2].v), label: label ?? undefined } }
     }
     default:
       return { ok: false, error: `unknown operation "${toks[0].v}"` }

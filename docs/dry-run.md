@@ -1,0 +1,72 @@
+# Dry run checklist
+
+Run this end to end at least once before a live session, on the machine and network you'll use. Budget 45 minutes.
+
+## 1. The day before
+
+- [ ] `git pull`, then `npm install` in `app/` and `pip install -r server/requirements.txt` in the venv.
+- [ ] Credentials work: `ant auth login` (or `ANTHROPIC_API_KEY` in `.env`). Start the service and check the status line at the bottom right says `model: anthropic claude-haiku-5-5`.
+- [ ] Speech model is cached: the status line says `speech: ready (small.en)` within a minute of starting, with the network off.
+- [ ] `npm test` and `server/.venv/Scripts/python -m pytest server/tests` pass.
+
+## 2. Start up (on the day, 15 minutes before)
+
+```
+server/.venv/Scripts/python server/app.py     # speech + model service, 127.0.0.1:8790
+cd app && npm run dev                          # the board, http://127.0.0.1:5181
+```
+
+- [ ] Open the board in Chrome or Edge (system audio capture needs Chromium on Windows).
+- [ ] **New board** (More menu). Set the title by typing `title "What we're dealing with"`.
+- [ ] Zoom: share the browser **window**, not the whole screen, so your notes stay private. Tick *Optimise for video clip* off.
+
+## 3. Listening
+
+- [ ] **Listen → room (everyone)** with *meeting audio* ticked. In the browser's share dialog pick **Entire screen** and tick **Share system audio**. That is how the board hears the other people on Zoom; their voices come out of your speakers or headset.
+- [ ] Watch the green level meter move when someone else speaks, not only you.
+- [ ] Say a test issue. The grey transcript strip shows it within about 2 seconds; an item appears a few seconds later.
+- [ ] If only your voice is heard: stop listening, start again and make sure *Share system audio* is ticked.
+
+## 4. Rehearse each part of the session
+
+**Intake (room mode, map view)**
+- [ ] Two or three people describe problems. Items group into categories. Nothing appears that nobody said.
+- [ ] `L` shows the list; `M` the map. Click an item and press `T` to tick it. `Z` undoes.
+
+**Presenter (push-to-talk, canvas view)**
+- [ ] `C` for the canvas. **Listen → push-to-talk**. Hold **Space** while you talk; release to send.
+- [ ] Say "so Claude sits in the middle, it reads your files and writes to your website". Three boxes with icons and two arrows draw themselves in.
+- [ ] Draw a box with the mouse or pen while saying "and then if we add users over here". The box gets *Users* and an icon.
+- [ ] Draw a line from one box to another: an arrow joins them.
+- [ ] Alt-drag (or click once to select, then drag) moves a box. With a box selected, type a word and press Enter to label it by hand.
+- [ ] Say "tick that" after covering an issue; say "Board, switch to the list" to show progress.
+
+**Cards**
+- [ ] Say "Board, show me how a context window fills up" (or **Card…**). A placeholder appears at once; the card arrives in 10–40 seconds.
+- [ ] **Card library** puts a ready-made card up instantly. Use these for anything you know you'll want; generated cards are the backup, not the plan.
+- [ ] Close a card with ×. Drag its green bar to move it, the corner to resize.
+
+## 5. Things that go wrong, and what to do
+
+| Symptom | Fix |
+| --- | --- |
+| Status says `service not running` | Start `server/app.py`. You can still type items; the board works without it. |
+| Words appear but no items | Model credentials. Check the service window for an error; type items meanwhile. |
+| A wrong item appears | Select it, `Delete`. Or `Z`. The model never deletes anything, so what you remove stays removed. |
+| Board too busy | `Z` repeatedly, or select and `Delete`. Move items with `move #4 to "Money"`. |
+| Animations lag behind speech | They speed up on their own after 3 s of backlog and catch up after 8 s. *Reduced motion* turns them off. |
+| Card fails | Click *Try again*, or use the library. |
+| Browser crashes | Reopen the page: the board is saved after every change. |
+
+## 6. After the session
+
+- [ ] **Export** saves one HTML file with the map, checklist, drawing and cards. **PNG** saves the current view as an image.
+- [ ] Nothing is recorded. Transcripts aren't saved unless you copy them. Don't commit exported boards to this repo: they contain what people said.
+- [ ] Note the cost from the status line (calls and spend so far).
+
+## Measured so far (synthetic audio, December 2026)
+
+- Speech to text: about 1.7 s per phrase on CPU with `small.en` (the spec's target is 0.6 s; `base.en` is faster).
+- Model, first line back: 0.6–1.6 s (DeepSeek Flash during development; Claude Haiku not yet measured).
+- Generated card: about 40 s (DeepSeek); expect faster on Claude Sonnet.
+- Not yet tried: a real Zoom call with several voices, a pen tablet, a full 90-minute run with the browser in front.
