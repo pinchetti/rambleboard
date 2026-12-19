@@ -21,12 +21,16 @@ export class ListView {
       const sec = doc.createElement('section')
       const h2 = doc.createElement('h2')
       h2.textContent = c.name
+      h2.dataset.key = `cat:${c.key}`
+      h2.classList.toggle('linked', !!c.link)
       if (selected === `cat:${c.key}`) h2.classList.add('selected')
       h2.addEventListener('click', () => this.onSelect(`cat:${c.key}`))
       sec.append(h2)
       const ul = doc.createElement('ul')
       for (const { item: it, depth } of items) {
         const li = doc.createElement('li')
+        li.dataset.key = it.id
+        if (it.link) li.classList.add('linked')
         if (depth > 1) li.style.marginLeft = `${(depth - 1) * 28}px`
         if (!this.seen.has(it.id)) li.classList.add('new')
         if (it.ticked) li.classList.add('ticked')

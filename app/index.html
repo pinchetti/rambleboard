@@ -35,8 +35,8 @@
         <select id="library" title="Put a ready-made card on the canvas"><option value="">Card library</option></select>
       </div>
       <div class="group">
-        <button id="slide" title="Save this view as a slide (S, or say: Board, save this as a slide)">+ Slide</button>
-        <button id="slides" title="Look through, rename and export the saved slides">Slides</button>
+        <button id="slide" title="A new, empty slide after this one (S, or say: Board, new slide)">+ Slide</button>
+        <button id="slides" title="Show or hide the slides">Slides</button>
         <button id="export-png" title="Save the current view as an image">PNG</button>
         <button id="export-html" title="Save everything as one HTML file that opens offline">Export</button>
       </div>
@@ -45,7 +45,7 @@
         <div class="more-panel">
           <button id="demo" title="Play a scripted intake, as if the model were streaming it">Play demo</button>
           <button id="stress" title="Add 50 items fast and measure frame times">Stress 50</button>
-          <button id="clear" title="New, empty board (undoable)">New board</button>
+          <button id="clear" title="Empty this slide's board (undoable)">Clear this slide</button>
           <label class="opt">Rehearse with a recording <input type="file" id="file" accept="audio/*" /></label>
           <label class="opt">speed <select id="speed"><option>1</option><option>2</option><option>4</option></select></label>
           <label class="opt"><input type="checkbox" id="reduced" /> Reduced motion</label>
@@ -59,24 +59,27 @@
       </details>
     </header>
 
+    <div class="work">
+    <aside id="pages" aria-label="Slides">
+      <div class="pages-bar"><strong>Slides</strong> <span id="pages-count"></span></div>
+      <ol id="pages-list"></ol>
+      <button id="page-new" title="A new, empty slide after this one (S)">+ New slide</button>
+      <div class="pages-out">
+        <button id="present" title="Open the deck in a new tab, from this slide, and present it with the arrow keys">Present</button>
+        <button id="export-deck" title="Save the slides as one HTML file; print it for a PDF">Export deck</button>
+        <button id="export-pptx" title="Save the slides as a PowerPoint file (cards become labelled boxes)">PowerPoint</button>
+      </div>
+      <p class="pages-tip">Right-click a label to make a slide from it.</p>
+    </aside>
     <main>
       <svg id="board" role="img" aria-label="Mind map"></svg>
       <svg id="canvas" class="off" role="img" aria-label="Drawing canvas"></svg>
       <div id="cards" hidden></div>
       <div id="list" hidden></div>
       <div id="transcript" class="empty" aria-live="off"></div>
-      <aside id="strip" hidden aria-label="Slides">
-        <div class="strip-bar">
-          <strong>Slides</strong>
-          <span id="strip-count"></span>
-          <button id="present" title="Open the deck in a new tab and present it with the arrow keys">Present</button>
-          <button id="export-deck" title="Save the slides as one HTML file; print it for a PDF">Export deck</button>
-          <button id="export-pptx" title="Save the slides as a PowerPoint file (cards become labelled boxes)">PowerPoint</button>
-          <button id="strip-close" title="Close">×</button>
-        </div>
-        <ol id="strip-list"></ol>
-      </aside>
     </main>
+    </div>
+    <div id="ctx" class="ctx" role="menu" hidden></div>
 
     <form id="input" autocomplete="off">
       <input id="line" placeholder='Type an item ("Email: too many newsletters"), an operation (tick #3), or "> words" to say something to the board' />

@@ -368,6 +368,26 @@ export function applyOp(board: Board, op: Op, actor: Actor, aliases: Aliases = n
       sl.title = title
       return { ok: true, board: b }
     }
+    case 'pagelink': {
+      if (actor !== 'person') return fail('link: only people link slides')
+      const page = op.page?.trim().toUpperCase() || null
+      if (page !== null && !/^P\d+$/.test(page)) return fail(`link: bad slide ${op.page}`)
+      let target: { link?: string } | undefined
+      if (op.ref.startsWith('cat:')) target = b.categories.find((c) => c.key === catKey(op.ref.slice(4)))
+      else if (/^S\d/i.test(op.ref)) {
+        const s = resolveShape(b, op.ref, aliases)
+        if (!s.ok) return fail(`link: ${s.error}`)
+        target = s.shape
+      } else {
+        const r = ref(op.ref)
+        if (!r.ok) return fail(`link: ${r.error}`)
+        target = r.item
+      }
+      if (!target) return fail(`link: no such label ${op.ref}`)
+      if (page) target.link = page
+      else delete target.link
+      return { ok: true, board: b }
+    }
     case 'cardset': {
       const c = resolveCard(b, op.ref)
       if (!c) return fail(`card: no such card ${op.ref}`)
@@ -379,7 +399,13 @@ export function applyOp(board: Board, op: Op, actor: Actor, aliases: Aliases = n
   }
 }
 
-export type ChangeReason = 'op' | 'undo' | 'redo' | 'reset'
+export type ChangeReason = 'op' | 'undo' | 'redo' | 'reset' | 'load'
+
+/** A board's undo and redo stacks, kept while another slide is open. */
+export interface History {
+  past: Board[]
+  future: Board[]
+}
 type Listener = (board: Board, reason: ChangeReason) => void
 
 /** Board state with one undo stack shared by people and the model. */
@@ -452,6 +478,20 @@ export class Store {
     this.board = next
     this.emit('redo')
     return true
+  }
+
+  /**
+   * Open another board (another slide) with its own undo history. Returns this board's
+   * history, to hand back when it is opened again.
+   */
+  swap(board: Board, history: History = { past: [], future: [] }): History {
+    const old = { past: this.past, future: this.future }
+    this.past = history.past
+    this.future = history.future
+    this.board = board
+    this.touchedId = undefined
+    this.emit('load')
+    return old
   }
 
   reset(board: Board = emptyBoard()): void {

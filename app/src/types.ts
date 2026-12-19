@@ -16,11 +16,15 @@ export interface Item {
   createdBy: Actor
   /** The item this one sits under (spec slice 7). Always in the same category as its parent. */
   parent?: string
+  /** The slide (page id, "P4") this label opens (slice 10). */
+  link?: string
 }
 
 export interface Category {
   key: string
   name: string
+  /** The slide this heading opens (slice 10). */
+  link?: string
 }
 
 export type ShapeKind = 'box' | 'circle' | 'freeform'
@@ -42,6 +46,8 @@ export interface Shape {
   createdBy: Actor
   /** When it was drawn (ms, performance clock), for matching with speech. */
   drawnAt?: number
+  /** The slide this shape opens (slice 10). */
+  link?: string
 }
 
 export interface Link {
@@ -77,6 +83,8 @@ export interface Slide {
   h: number
   /** Cards that were on the canvas, in the SVG's viewBox units. */
   cards: { x: number; y: number; w: number; h: number; html: string }[]
+  /** The deck page (slice 10) this picture belongs to. */
+  page?: string
 }
 
 export interface Board {
@@ -125,3 +133,5 @@ export type Op =
   | { kind: 'cardset'; ref: string; status: Card['status']; html?: string; error?: string }
   | { kind: 'slide'; slide: NewSlide }
   | { kind: 'slidetitle'; ref: string; title: string }
+  /** Point a label (#3, cat:money, S2) at another slide, or (page null) stop pointing. */
+  | { kind: 'pagelink'; ref: string; page: string | null }

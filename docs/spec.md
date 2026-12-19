@@ -205,7 +205,7 @@ users · person · model (AI) · harness/agent · file · folder · database · 
 
 **Cut line if time runs out:** cards (slice 3) go first; the board works without them, and a prepared explainer can be shared from a browser tab instead.
 
-Slices 0–4 were built by 19 Dec, so the "after" items moved forward as slices 5–8; slice 9 was asked for after that, for 14 Jan. Neither is needed on 14 Jan; both are opt-in and leave the mind map as the default.
+Slices 0–4 were built by 19 Dec, so the "after" items moved forward as slices 5–8; slices 9 and 10 were asked for after that, for 14 Jan. Neither is needed on 14 Jan; both are opt-in and leave the mind map as the default.
 
 | Slice | What | Done when |
 |---|---|---|
@@ -214,10 +214,12 @@ Slices 0–4 were built by 19 Dec, so the "after" items moved forward as slices 
 | **7. Hierarchy** | Items can sit **under other items** (up to 5 levels): `add "text" under #3`, `move #4 under #2`. Every view shows it (indented in the map, list and export); the new **Hierarchy** template draws it as a tree read left to right. Removing an item lifts what was under it; moving one takes its branch along; loops are refused. | A spoken breakdown ("under marketing that's Instagram and the newsletter") becomes a branch; switching to Hierarchy shows the tree with nothing lost. |
 | **8. PowerPoint** | **PowerPoint** button in the slide strip: the saved slides as a 16:9 .pptx, each with its title as editable text, the view as a picture and a speaker note. Cards can't run in PowerPoint, so each becomes a labelled box where it sat, pointing to the HTML deck. The library loads only on export. | Five slides open in PowerPoint (and Google Slides) looking like the HTML deck, titles editable. |
 | **9. Deck replay** | The exported deck **draws each slide in** as it opens, the way the live board did: labels write themselves, boxes draw round them, lines follow, node after node, with no pauses for speech (at most 7 s a slide; big slides play faster). The first press finishes a slide that is still drawing, the next moves on; going back shows a slide finished; `R` replays. Cards appear once the picture is drawn. Reduced motion and printing show every slide finished. Slides saved before this still replay, in a best-guess order. | At the clinic, each slide of the recap deck builds itself in front of the group. |
+| **10. Slides are boards** | Every slide is **its own board**. **+ Slide** (`S`, or "Board, new slide") adds an empty slide after this one and opens it; the board you leave keeps its items, drawing and undo history. A **sidebar** on the left lists the slides as thumbnails: click to open one, double-click a title to rename, drag to reorder, × to delete (asks first). **Right-click any label** (an item, a heading or a canvas shape) for **New slide: "label"**: a slide titled with that label, placed after this one (and after earlier slides made from it, in the order they were made), and opened. The label is then underlined: double-click it, or right-click → Go to slide, to open its slide. In the exported deck the label is a **link** to that slide, and the browser's Back returns. A slide pictures its map, plus its drawing when it has one. Slides saved by slices 6–9 stay in the deck as pictures (presentable, not editable). | From the "What we're dealing with" overview, each topic opens its own slide, and the exported deck lets you click from the overview into each topic and back. |
 
 ### After 14 January
 
 - "What am I missing?" ghost suggestions on any template.
+- PowerPoint links: labels that open a slide are links in the HTML deck only; in the .pptx they are plain pictures.
 - Styling: choose the board's colours and fonts (a theme), carried into exports, slides and decks.
 - Lessons from the clinic: what members wished it had done (collect them as GitHub issues).
 

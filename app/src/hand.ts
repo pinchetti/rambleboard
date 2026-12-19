@@ -87,3 +87,10 @@ export function drawTask(
 export function fadeTask(el: { style: { opacity: string } }, duration: number): Task {
   return { duration, update: (p) => (el.style.opacity = String(p)) }
 }
+
+/** A label that opens another slide (slice 10): underlined here, a link in the exported deck. */
+export function markLink(g: SVGGElement, page: string | undefined): void {
+  g.classList.toggle('linked', !!page)
+  if (page) g.setAttribute('data-link', page)
+  else g.removeAttribute('data-link')
+}

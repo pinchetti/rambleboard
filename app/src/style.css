@@ -141,15 +141,35 @@ body.talking .listen select { background: var(--accent); color: #fff; }
 #transcript .partial { color: #ffffffa0; font-style: italic; }
 #status { align-self: center; font-size: 11px; color: var(--muted); max-width: 40vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* Slides (slice 6): a strip along the bottom of the board. */
-#strip { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 6; background: #fffdf8; border: 1.5px solid var(--ink); border-radius: 14px; box-shadow: 0 4px 18px #0002; padding: 8px 12px 10px; animation: fadein 0.2s; }
-#strip[hidden] { display: none; }
-#strip .strip-bar { display: flex; align-items: center; gap: 10px; font-size: 13px; }
-#strip .strip-bar #strip-count { color: var(--muted); flex: 1; }
-#strip-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; gap: 12px; overflow-x: auto; }
-#strip-list li { flex: 0 0 auto; width: 200px; position: relative; }
-#strip-list img { width: 200px; aspect-ratio: 16 / 9; object-fit: contain; background: var(--paper); border: 1px solid #0002; border-radius: 8px; cursor: pointer; display: block; }
-#strip-list .n { position: absolute; left: 6px; top: 4px; font-size: 11px; color: var(--muted); }
-#strip-list .t { all: unset; display: block; font-size: 12px; margin-top: 4px; cursor: text; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 180px; }
-#strip-list .x { position: absolute; right: 4px; top: 2px; padding: 0 6px; font-size: 14px; line-height: 1.2; }
+/* Slides (slice 10): every slide is a board; the sidebar on the left moves between them. */
+.work { display: flex; min-height: 0; }
+.work main { flex: 1; min-width: 0; }
+#pages { width: 190px; flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 10px 8px; border-right: 1px solid #00000014; background: #fbf8f1; overflow: hidden; font-size: 13px; }
+#pages[hidden] { display: none; }
+#pages .pages-bar { display: flex; gap: 6px; align-items: baseline; }
+#pages-count { color: var(--muted); }
+#pages-list { list-style: none; margin: 0; padding: 0 2px 0 0; display: grid; grid-template-columns: minmax(0, 1fr); overflow-x: hidden; gap: 10px; overflow-y: auto; min-height: 0; flex: 1; align-content: start; }
+#pages-list li { position: relative; padding: 4px 4px 4px 22px; border-radius: 8px; cursor: pointer; border: 2px solid transparent; }
+#pages-list li.sub { margin-left: 14px; }
+#pages-list li.on { border-color: var(--accent); background: #fff; }
+#pages-list li:hover { background: #fff; }
+#pages-list .n { position: absolute; left: 4px; top: 4px; font-size: 11px; color: var(--muted); }
+#pages-list img, #pages-list .blank { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #fffdf8; border: 1px solid #0002; border-radius: 6px; }
+#pages-list .t { display: block; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--hand); }
+#pages-list li.pic .t { color: var(--muted); font-style: italic; }
+#pages-list .x { position: absolute; right: 6px; top: 6px; padding: 0 5px; font-size: 13px; line-height: 1.3; border: 1px solid #0002; border-radius: 5px; background: #fff; cursor: pointer; opacity: 0; }
+#pages-list li:hover .x { opacity: 1; }
+#pages button { font: inherit; padding: 4px 8px; border-radius: 6px; border: 1px solid #00000026; background: #fff; cursor: pointer; }
+#page-new { border-style: dashed !important; }
+.pages-out { display: flex; flex-wrap: wrap; gap: 4px; }
+.pages-tip { margin: 0; color: var(--muted); font-size: 11px; }
+
+/* A label that opens another slide. */
+.node.linked .label, g.shape.linked .label { text-decoration: underline; }
+#list li.linked .text, #list h2.linked { text-decoration: underline; }
+.ctx { position: fixed; z-index: 30; background: #fff; border: 1px solid #00000026; border-radius: 10px; box-shadow: 0 8px 24px #0003; padding: 4px; display: grid; min-width: 200px; max-width: 360px; }
+.ctx[hidden] { display: none; }
+.ctx button { all: unset; padding: 7px 12px; border-radius: 6px; cursor: pointer; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ctx button:hover, .ctx button:focus { background: var(--paper); }
 #template { margin-left: 6px; }
+body:has(#pages:not([hidden])) #log { left: 204px; }

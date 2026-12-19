@@ -1,6 +1,6 @@
 import type { Board } from './types'
 import { AnimQueue, TICK_MS, type Task } from './anim'
-import { drawn, drawTask, svg, undrawn, writeTask } from './hand'
+import { drawn, drawTask, svg, undrawn, writeTask, markLink } from './hand'
 import { mindmapLayout, type Pos } from './layout'
 import { TEMPLATES, columnsLayout, gridLayout, sequenceLayout, treeLayout, type LayoutCat, type TreeNode } from './templates'
 import { allInOrder, itemsInOrder } from './board'
@@ -156,6 +156,19 @@ export class MindMapRenderer {
     return n
   }
 
+  /** Forget everything on screen at once: another slide's board is about to be drawn. */
+  clear(): void {
+    this.queue.flush()
+    for (const n of this.nodes.values()) {
+      n.g.remove()
+      n.conn?.remove()
+    }
+    this.nodes.clear()
+    for (const f of this.flows) f.remove()
+    this.flows = []
+    this.selected = null
+  }
+
   private hide(n: NodeView): void {
     n.g.style.opacity = '0'
     n.text.textContent = ''
@@ -255,6 +268,7 @@ export class MindMapRenderer {
       const key = `cat:${c.key}`
       live.add(key)
       if (!this.nodes.has(key)) this.enter(this.create(key, 'cat', c.name, 'root'), instant)
+      markLink(this.nodes.get(key)!.g, c.link)
     }
 
     // In a hierarchy an item hangs off its parent item; elsewhere every item hangs off its category.
@@ -281,6 +295,7 @@ export class MindMapRenderer {
         }
       }
       if (n.ticked !== it.ticked) this.setTick(n, it.ticked, it.tickedBy === 'model', instant)
+      markLink(n.g, it.link)
     }
 
     for (const n of [...this.nodes.values()]) if (!live.has(n.key)) this.leave(n)

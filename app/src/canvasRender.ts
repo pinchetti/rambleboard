@@ -1,7 +1,7 @@
 import type { Board, Link, Shape } from './types'
 import { shapeAt } from './pen'
 import { AnimQueue, type Task } from './anim'
-import { drawn, drawTask, fadeTask, svg, undrawn, writeTask } from './hand'
+import { drawn, drawTask, fadeTask, svg, undrawn, writeTask, markLink } from './hand'
 import { CANVAS_H, CANVAS_W, centre, type Rect } from './geometry'
 import { ICON_SVG } from './icons'
 import { roughEllipse, roughRect, seedOf } from './rough'
@@ -172,6 +172,17 @@ export class CanvasRenderer {
     this.drag = null
   }
 
+  /** Forget everything on screen at once: another slide's board is about to be drawn. */
+  clear(): void {
+    this.queue.flush()
+    for (const v of this.shapes.values()) v.g.remove()
+    this.shapes.clear()
+    for (const v of this.links.values()) v.g.remove()
+    this.links.clear()
+    this.selected = null
+    this.drag = null
+  }
+
   select(id: string | null): void {
     if (this.selected) this.shapes.get(this.selected)?.g.classList.remove('selected')
     this.selected = id
@@ -316,8 +327,10 @@ export class CanvasRenderer {
       if (!v) {
         v = this.createShape(s, instant)
         this.shapes.set(s.id, v)
+        markLink(v.g, s.link)
         continue
       }
+      markLink(v.g, s.link)
       this.geometry(v, s)
       if (v.label !== s.label || v.iconName !== s.icon) {
         const view = v

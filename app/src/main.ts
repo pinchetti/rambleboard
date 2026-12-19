@@ -1,4 +1,4 @@
-import { emptyBoard, LineStream, Store, upgradeBoard } from './board'
+import { emptyBoard, LineStream, Store, upgradeBoard, type History } from './board'
 import { DEMO_LINES, stressLines } from './demo'
 import { ListView } from './list'
 import { MindMapRenderer } from './render'
@@ -12,9 +12,10 @@ import { Cards } from './cardLife'
 import { penStroke } from './pen'
 import { TEMPLATES, type TemplateKey } from './templates'
 import { deckHtml, slideImage, snapshot } from './slides'
+import { addPage, deckSlides, deckToSave, linksTo, loadDeck, movePage, openPage, pageNumber, pageOf, pageTitle, removePage, type Deck } from './deck'
 import { download, esc, stamp } from './exporter'
 import type { Instant } from './commands'
-import type { Actor, Board } from './types'
+import type { Actor, Board, Slide } from './types'
 
 const SAVE_KEY = 'rambleboard:board'
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
@@ -29,7 +30,30 @@ function load(): Board {
   return emptyBoard()
 }
 
-const store = new Store(load())
+// Every slide is its own board (slice 10). The open one's board is saved on every change; the
+// rest of the deck when it changes shape (a slide added, opened, moved, removed or re-pictured).
+const DECK_KEY = 'rambleboard:deck'
+function loadSavedDeck(): Deck {
+  let raw: unknown = null
+  try {
+    raw = JSON.parse(localStorage.getItem(DECK_KEY) ?? 'null')
+  } catch {
+    /* start a deck from the saved board */
+  }
+  return loadDeck(raw, load())
+}
+const deck = loadSavedDeck()
+/** Undo histories of the slides that aren't open. */
+const histories = new Map<string, History>()
+function saveDeck(): void {
+  try {
+    localStorage.setItem(DECK_KEY, JSON.stringify(deckToSave(deck)))
+  } catch {
+    log('could not save the slides: browser storage is full')
+  }
+}
+
+const store = new Store(openPage(deck).board!)
 const mapSvg = $<HTMLElement>('board') as unknown as SVGSVGElement
 const canvasSvg = $<HTMLElement>('canvas') as unknown as SVGSVGElement
 const map = new MindMapRenderer(mapSvg)
@@ -87,6 +111,10 @@ list.onTick = (id, ticked) => store.applyLine(`${ticked ? 'tick' : 'untick'} ${i
 
 store.subscribe((board, reason) => {
   const instant = reason !== 'op'
+  if (reason === 'load') {
+    map.clear()
+    canvas.clear()
+  }
   map.render(board, instant)
   canvas.render(board, instant)
   cards.render(board)
@@ -101,12 +129,9 @@ map.render(store.board, true)
 canvas.render(store.board, true)
 cards.render(store.board)
 
-/** A new, empty board that keeps the slides: one deck can span several boards in a session. */
+/** An empty board for the open slide (undoable): its title stays. */
 function freshBoard(): Board {
-  const b = emptyBoard()
-  b.slides = store.board.slides
-  b.nextSlide = store.board.nextSlide
-  return b
+  return emptyBoard(store.board.title)
 }
 
 function setView(v: View): void {
@@ -145,7 +170,7 @@ function runInstant(cmd: Instant): void {
   } else if (cmd.kind === 'view') setView(cmd.view)
   else if (cmd.kind === 'stop') void setListen('off')
   else if (cmd.kind === 'template') setTemplate(cmd.key)
-  else if (cmd.kind === 'slide') saveSlide()
+  else if (cmd.kind === 'slide') newSlide()
 }
 
 // ── templates (slice 5) ───────────────────────────────────────────────
@@ -202,61 +227,185 @@ function settle(): void {
   canvas.frame(0)
 }
 
-function saveSlide(): void {
-  const v = view === 'canvas' ? 'canvas' : 'map'
-  settle()
-  const t = TEMPLATES[store.board.template]
-  const title = v === 'canvas' ? `${store.board.title} · drawing` : t.key === 'mindmap' ? store.board.title : `${store.board.title} · ${t.name}`
-  const r = store.apply({ kind: 'slide', slide: snapshot(v === 'canvas' ? canvasSvg : mapSvg, v, title, store.board) }, 'person')
-  if (r.created) log(`saved slide ${store.board.slides.length}`)
+/** Pictures of the open slide for the sidebar and the exports: its map, and its drawing if it has one. */
+function shoot(): void {
+  const page = openPage(deck), b = store.board
+  const drawing = b.shapes.length > 0 || b.cards.some((c) => c.status === 'ready')
+  const shots: Slide[] = []
+  if (b.items.length || b.categories.length || !drawing) shots.push({ ...snapshot(mapSvg, 'map', b.title, b), id: page.id, page: page.id })
+  if (drawing) shots.push({ ...snapshot(canvasSvg, 'canvas', `${b.title} · drawing`, b), id: `${page.id}d`, page: page.id })
+  page.shots = shots
 }
 
-const strip = $('strip')
-function paintSlides(): void {
-  const slides = store.board.slides
-  $('slides').textContent = slides.length ? `Slides (${slides.length})` : 'Slides'
-  $('strip-count').textContent = slides.length ? `${slides.length}` : 'none yet: press S to save the current view'
-  if (strip.hidden) return
-  $('strip-list').replaceChildren(
-    ...slides.map((s, i) => {
+/** Re-picture the open slide a moment after the board goes still, for its sidebar thumbnail. */
+let shootTimer = 0
+function shootSoon(): void {
+  window.clearTimeout(shootTimer)
+  shootTimer = window.setTimeout(() => {
+    if (map.queue.length || canvas.queue.length) return shootSoon()
+    settle() // nothing left to draw: this only lands glides and the camera
+    shoot()
+    saveDeck()
+    paintPages()
+  }, 1500)
+}
+
+/** Open another slide. Its board comes back with its own undo history. */
+function goTo(id: string): void {
+  const target = pageOf(deck, id)
+  if (!target || id === deck.current) return
+  if (!target.board) return presentDeck(deckSlides(deck).findIndex((s) => s.page === id))
+  streaming++
+  settle()
+  shoot()
+  window.clearTimeout(shootTimer)
+  const cur = openPage(deck)
+  cur.board = store.board
+  deck.current = id
+  histories.set(cur.id, store.swap(target.board, histories.get(id)))
+  histories.delete(id)
+  select(null)
+  map.frame(250, performance.now() + 1000) // the camera goes straight to the new board
+  saveDeck()
+  paintPages()
+}
+
+/** A new, empty slide after this one, and open it. From a label: titled with it, and the label opens it. */
+function newSlide(title = 'New slide', fromRef?: string): void {
+  const page = addPage(deck, emptyBoard(title), fromRef ? deck.current : undefined)
+  if (fromRef) {
+    const r = store.apply({ kind: 'pagelink', ref: fromRef, page: page.id }, 'person')
+    if (!r.ok) log(r.error ?? 'could not link the label')
+  }
+  goTo(page.id)
+  log(`slide ${pageNumber(deck, page.id)}: ${title}`)
+}
+
+function renameSlide(id: string): void {
+  const p = pageOf(deck, id)
+  if (!p) return
+  if (p.board && id !== deck.current) goTo(id)
+  const t = window.prompt('Slide title', pageTitle(p))?.trim()
+  if (!t) return
+  if (p.board) {
+    const r = store.apply({ kind: 'title', text: t }, 'person')
+    if (!r.ok) log(r.error ?? 'could not rename')
+  } else {
+    for (const s of p.shots) s.title = t
+    saveDeck()
+    paintPages()
+  }
+}
+
+function deleteSlide(id: string): void {
+  const p = pageOf(deck, id)
+  if (!p) return
+  if (!window.confirm(`Delete slide ${pageNumber(deck, id)}, "${pageTitle(p)}"? This can't be undone.`)) return
+  const wasOpen = id === deck.current
+  const r = removePage(deck, id)
+  if (!r.ok) return log("that's the only slide: use More → Clear this slide instead")
+  histories.delete(id)
+  if (r.open) {
+    const next = pageOf(deck, r.open)!
+    streaming++
+    deck.current = next.id
+    store.swap(next.board!, histories.get(next.id))
+    histories.delete(next.id)
+    select(null)
+    map.frame(250, performance.now() + 1000)
+  } else if (!wasOpen) {
+    for (const ref of linksTo(store.board, id)) store.apply({ kind: 'pagelink', ref, page: null }, 'person')
+  }
+  saveDeck()
+  paintPages()
+}
+
+// ── the slide sidebar ─────────────────────────────────────────────────
+
+const pagesEl = $('pages')
+let dragging: string | null = null
+function paintPages(): void {
+  $('slides').classList.toggle('on', !pagesEl.hidden)
+  $('pages-count').textContent = String(deck.pages.length)
+  $('pages-list').replaceChildren(
+    ...deck.pages.map((p, i) => {
       const li = document.createElement('li')
-      li.innerHTML = `<img alt="" src="${slideImage(s)}"><span class="n">${i + 1}</span><button class="t" title="Rename">${esc(s.title)}</button><button class="x" title="Delete slide">×</button>`
-      li.querySelector<HTMLButtonElement>('.t')!.onclick = () => {
-        const t = window.prompt('Slide title', s.title)
-        if (t?.trim()) store.apply({ kind: 'slidetitle', ref: s.id, title: t.trim() }, 'person')
+      li.draggable = true
+      li.dataset.id = p.id
+      li.classList.toggle('on', p.id === deck.current)
+      li.classList.toggle('sub', !!p.from)
+      li.classList.toggle('pic', !p.board)
+      const shot = p.shots[0]
+      li.innerHTML = `<span class="n">${i + 1}</span>${shot ? `<img alt="" src="${slideImage(shot)}">` : '<span class="blank"></span>'}<span class="t" title="Double-click to rename">${esc(pageTitle(p))}</span><button class="x" title="Delete slide">×</button>`
+      li.title = p.board ? '' : 'A picture from an older version: it can be presented, not edited'
+      li.onclick = () => goTo(p.id)
+      li.querySelector<HTMLElement>('.t')!.ondblclick = (e) => {
+        e.stopPropagation()
+        renameSlide(p.id)
       }
-      li.querySelector<HTMLButtonElement>('.x')!.onclick = () => store.applyLine(`remove ${s.id}`, 'person')
-      li.querySelector('img')!.onclick = () => presentDeck(i)
+      li.querySelector<HTMLButtonElement>('.x')!.onclick = (e) => {
+        e.stopPropagation()
+        deleteSlide(p.id)
+      }
+      li.ondragstart = (e) => {
+        dragging = p.id
+        e.dataTransfer?.setData('text/plain', p.id)
+      }
+      li.ondragover = (e) => e.preventDefault()
+      li.ondrop = (e) => {
+        e.preventDefault()
+        if (!dragging || dragging === p.id) return
+        movePage(deck, dragging, deck.pages.findIndex((x) => x.id === p.id))
+        dragging = null
+        saveDeck()
+        paintPages()
+      }
       return li
     }),
   )
+  pagesEl.querySelector('li.on')?.scrollIntoView({ block: 'nearest' })
 }
+
+/** The whole deck, with the open slide pictured as it is now. */
+function slidesNow(): Slide[] {
+  settle()
+  shoot()
+  return deckSlides(deck)
+}
+const deckTitle = () => pageTitle(deck.pages[0])
+
 function presentDeck(at = 0): void {
-  if (!store.board.slides.length) return log('no slides yet: press S to save the current view')
-  const url = URL.createObjectURL(new Blob([deckHtml(store.board.title, store.board.slides)], { type: 'text/html' }))
-  window.open(`${url}#s${at + 1}`, '_blank')
+  const slides = slidesNow()
+  const url = URL.createObjectURL(new Blob([deckHtml(deckTitle(), slides)], { type: 'text/html' }))
+  window.open(`${url}#s${Math.max(0, at) + 1}`, '_blank')
   window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
-$('slide').addEventListener('click', saveSlide)
+$('slide').addEventListener('click', () => newSlide())
+$('page-new').addEventListener('click', () => newSlide())
 $('slides').addEventListener('click', () => {
-  strip.hidden = !strip.hidden
-  paintSlides()
+  pagesEl.hidden = !pagesEl.hidden
+  try {
+    localStorage.setItem(SAVE_KEY + ':sidebar', pagesEl.hidden ? 'off' : 'on')
+  } catch {
+    /* ignore */
+  }
+  paintPages()
+  map.resize()
+  cards.position()
 })
-$('strip-close').addEventListener('click', () => (strip.hidden = true))
-$('present').addEventListener('click', () => presentDeck())
+if (localStorage.getItem(SAVE_KEY + ':sidebar') === 'off') pagesEl.hidden = true
+$('present').addEventListener('click', () => presentDeck(pageNumber(deck, deck.current) - 1))
 $('export-deck').addEventListener('click', () => {
-  if (!store.board.slides.length) return log('no slides yet: press S to save the current view')
-  download(`rambleboard-deck-${stamp()}.html`, new Blob([deckHtml(store.board.title, store.board.slides)], { type: 'text/html' }))
+  download(`rambleboard-deck-${stamp()}.html`, new Blob([deckHtml(deckTitle(), slidesNow())], { type: 'text/html' }))
 })
 $('export-pptx').addEventListener('click', async () => {
-  const slides = store.board.slides
-  if (!slides.length) return log('no slides yet: press S to save the current view')
+  const slides = slidesNow()
   const btn = $('export-pptx') as HTMLButtonElement
   btn.disabled = true
   log(`making PowerPoint (${slides.length} slide${slides.length === 1 ? '' : 's'})…`)
   try {
     const { pptxDeck, browserRasterize } = await import('./pptx')
-    const data = await pptxDeck(store.board.title, slides, browserRasterize)
+    const data = await pptxDeck(deckTitle(), slides, browserRasterize)
     download(`rambleboard-deck-${stamp()}.pptx`, new Blob([data], { type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' }))
     log('PowerPoint saved')
   } catch (e) {
@@ -265,11 +414,89 @@ $('export-pptx').addEventListener('click', async () => {
     btn.disabled = false
   }
 })
-store.subscribe((board) => {
+store.subscribe((board, reason) => {
   templateSel.value = board.template
-  paintSlides()
+  if (reason !== 'load') shootSoon()
+  // The sidebar shows titles: keep the open one's current.
+  const li = pagesEl.querySelector('li.on .t')
+  if (li && li.textContent !== board.title) li.textContent = board.title
 })
-paintSlides()
+saveDeck()
+if (!openPage(deck).shots.length) shootSoon()
+paintPages()
+
+// ── right-click a label: a new slide from it (slice 10) ───────────────
+
+interface Label {
+  ref: string
+  text: string
+  link?: string
+}
+/** The label under the pointer: an item, a heading or a canvas shape (not the title: that's this slide). */
+function labelAt(target: EventTarget | null): Label | null {
+  const key = (target as Element | null)?.closest?.('[data-key]')?.getAttribute('data-key')
+  const b = store.board
+  if (!key || key === 'root') return null
+  if (key.startsWith('cat:')) {
+    const c = b.categories.find((x) => `cat:${x.key}` === key)
+    return c ? { ref: key, text: c.name, link: c.link } : null
+  }
+  if (/^S\d/.test(key)) {
+    const sh = b.shapes.find((x) => x.id === key)
+    return sh && sh.label ? { ref: key, text: sh.label, link: sh.link } : null
+  }
+  const it = b.items.find((x) => x.id === key)
+  return it ? { ref: key, text: it.text, link: it.link } : null
+}
+
+const menu = $('ctx')
+function closeMenu(): void {
+  menu.hidden = true
+}
+function openMenu(x: number, y: number, l: Label): void {
+  const to = l.link ? pageOf(deck, l.link) : undefined
+  const entries: [string, () => void][] = to
+    ? [
+        [`Go to slide ${pageNumber(deck, to.id)}: ${pageTitle(to)}`, () => goTo(to.id)],
+        ['Unlink', () => void store.apply({ kind: 'pagelink', ref: l.ref, page: null }, 'person')],
+      ]
+    : [[`New slide: "${l.text}"`, () => newSlide(l.text, l.ref)]]
+  menu.replaceChildren(
+    ...entries.map(([text, run]) => {
+      const b = document.createElement('button')
+      b.setAttribute('role', 'menuitem')
+      b.textContent = text
+      b.onclick = () => {
+        closeMenu()
+        run()
+      }
+      return b
+    }),
+  )
+  menu.hidden = false
+  const r = menu.getBoundingClientRect()
+  menu.style.left = `${Math.min(x, window.innerWidth - r.width - 8)}px`
+  menu.style.top = `${Math.min(y, window.innerHeight - r.height - 8)}px`
+  menu.querySelector('button')?.focus()
+}
+for (const el of [mapSvg, canvasSvg, $('list')] as Element[]) {
+  el.addEventListener('contextmenu', (e) => {
+    const l = labelAt(e.target)
+    if (!l) return
+    e.preventDefault()
+    const me = e as MouseEvent
+    openMenu(me.clientX, me.clientY, l)
+  })
+  // Double-click a linked label to open its slide.
+  el.addEventListener('dblclick', (e) => {
+    const l = labelAt(e.target)
+    if (l?.link && pageOf(deck, l.link)) goTo(l.link)
+  })
+}
+window.addEventListener('pointerdown', (e) => {
+  if (!menu.hidden && !menu.contains(e.target as Node)) closeMenu()
+})
+window.addEventListener('blur', closeMenu)
 
 // ── cards ─────────────────────────────────────────────────────────────
 
@@ -469,6 +696,10 @@ window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') (e.target as HTMLElement).blur()
     return
   }
+  if (!menu.hidden) {
+    if (e.key === 'Escape') closeMenu()
+    return
+  }
   if (e.ctrlKey || e.metaKey || e.altKey) return
   const k = e.key
   if (k === ' ') {
@@ -486,7 +717,7 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'l' || k === 'L') setView('list')
   else if (k === 'm' || k === 'M') setView('map')
   else if (k === 'c' || k === 'C') setView('canvas')
-  else if (k === 's' || k === 'S') saveSlide()
+  else if (k === 's' || k === 'S') newSlide()
   else if (k === 'Delete' || k === 'Backspace') {
     if (selected && /^(#\d|S\d)/.test(selected)) store.applyLine(`remove ${selected}`, 'person')
   } else if (k === 'Escape') select(null)
@@ -502,6 +733,7 @@ window.addEventListener('keyup', (e) => {
   }
 })
 window.addEventListener('resize', () => {
+  closeMenu()
   map.resize()
   cards.position()
 })
@@ -570,4 +802,4 @@ function loop(now: number): void {
 requestAnimationFrame(loop)
 
 // Handy for testing from the console.
-;(window as unknown as { rb: unknown }).rb = { store, map, canvas, list, brain, listener, stream, setView, runLine, deck: () => deckHtml(store.board.title, store.board.slides), pptx: async () => { const m = await import('./pptx'); return m.pptxDeck(store.board.title, store.board.slides, m.browserRasterize) } }
+;(window as unknown as { rb: unknown }).rb = { store, map, canvas, list, brain, listener, stream, setView, runLine, deck, goTo, newSlide, deckHtml: () => deckHtml(deckTitle(), slidesNow()), pptx: async () => { const m = await import('./pptx'); return m.pptxDeck(deckTitle(), slidesNow(), m.browserRasterize) } }

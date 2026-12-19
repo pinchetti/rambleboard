@@ -52,7 +52,7 @@ export function deckHtml(title: string, slides: Slide[]): string {
             `<iframe sandbox="allow-scripts" style="left:${pct(c.x)};top:${pct(c.y)};width:${Math.round(c.w * s.w)}px;height:${Math.round(c.h * s.h)}px" srcdoc="${esc(sandboxed(c.html))}"></iframe>`,
         )
         .join('')
-      return `<section class="slide" id="s${i + 1}" aria-label="Slide ${i + 1}: ${esc(s.title)}">
+      return `<section class="slide" id="s${i + 1}"${s.page ? ` data-page="${esc(s.page)}"` : ''} aria-label="Slide ${i + 1}: ${esc(s.title)}">
 <h2>${esc(s.title)}</h2>
 <div class="frame" data-w="${s.w}" style="aspect-ratio:${s.w}/${s.h};width:min(94vw,calc(80vh * ${(s.w / s.h).toFixed(4)}))"><div class="pic" role="img" aria-label="${esc(s.title)}"></div>${cards}</div>
 <div class="num">${i + 1} / ${slides.length}</div>
@@ -74,6 +74,7 @@ html,body{margin:0;height:100%;background:var(--paper);color:var(--ink);font-fam
 .frame.drawing iframe{opacity:0}
 .frame iframe{position:absolute;border:2px solid var(--ink);border-radius:10px;background:#fff;transform-origin:0 0;transform:scale(var(--k,1))}
 .num{color:var(--muted);font-size:13px}
+[data-link]{cursor:pointer}
 .hint{position:fixed;right:14px;bottom:10px;color:var(--muted);font-size:12px}
 @media print{
   @page{size:landscape;margin:10mm}
@@ -106,6 +107,12 @@ var RB_PLAYER=(${deckPlayer.toString()})();
     }catch(err){}
     return {frame:frame,steps:steps,run:0};
   });
+  // A label that opens another slide (slice 10) goes to that slide's first picture; Back returns.
+  var firstOf={};s.forEach(function(sec,k){var p=sec.getAttribute('data-page');if(p&&!(p in firstOf))firstOf[p]=k});
+  s.forEach(function(sec){var svg=(sec.querySelector('.pic').shadowRoot||sec.querySelector('.pic')).querySelector('svg');if(!svg)return;
+    svg.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('[data-link]');if(!a)return;var k=firstOf[a.getAttribute('data-link')];if(k==null)return;
+      e.stopPropagation();try{history.pushState(null,'','#s'+(k+1))}catch(err){}show(k,true)})});
+  addEventListener('popstate',function(){var m=/^#s(\d+)$/.exec(location.hash);if(m)show(m[1]-1,false)});
   var playing=-1;
   function finish(k){var p=parts[k];if(!p)return;p.run++;P.at(p.steps,Infinity);p.frame.classList.remove('drawing');if(playing===k)playing=-1}
   function play(k){
