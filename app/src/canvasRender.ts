@@ -1,29 +1,14 @@
 import type { Board, Link, Shape } from './types'
 import { shapeAt } from './pen'
-import { AnimQueue, DRAW_MS, charsAt, revealSchedule, writeDuration, type Task } from './anim'
+import { AnimQueue, type Task } from './anim'
+import { drawn, drawTask, fadeTask, svg, undrawn, writeTask } from './hand'
 import { CANVAS_H, CANVAS_W, centre, type Rect } from './geometry'
 import { ICON_SVG } from './icons'
 import { roughEllipse, roughRect, seedOf } from './rough'
 import type { Pt } from './recognize'
 
-const NS = 'http://www.w3.org/2000/svg'
 const ICON_SIZE = 34
 const ICON_MS = 300
-
-function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string> = {}): SVGElementTagNameMap[K] {
-  const el = document.createElementNS(NS, tag)
-  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v)
-  return el
-}
-
-function undrawn(el: SVGElement): void {
-  el.style.visibility = 'hidden'
-  el.style.strokeDasharray = '0 1'
-}
-function drawn(el: SVGElement): void {
-  el.style.visibility = 'visible'
-  el.style.strokeDasharray = ''
-}
 
 interface ShapeView {
   id: string
@@ -225,43 +210,25 @@ export class CanvasRenderer {
 
   private writeTasks(v: ShapeView, s: Shape): Task[] {
     const label = s.label
-    const sched = revealSchedule(label)
-    const dur = writeDuration(label)
     const tasks: Task[] = []
     if (label) {
-      tasks.push({
-        duration: dur,
-        begin: () => {
+      tasks.push(
+        writeTask(v.text, label, () => {
           v.g.style.opacity = '1'
-          v.text.textContent = ''
           v.icon.style.opacity = '0'
           this.layoutLabel(v, s)
-        },
-        update: (p) => (v.text.textContent = label.slice(0, charsAt(sched, p * dur))),
-      })
+        }),
+      )
     }
     return tasks
   }
 
   private iconTask(v: ShapeView): Task {
-    return { duration: ICON_MS, update: (p) => (v.icon.style.opacity = String(p)) }
+    return fadeTask(v.icon, ICON_MS)
   }
 
   private outlineTask(v: ShapeView): Task {
-    return {
-      duration: DRAW_MS,
-      begin: () => {
-        v.g.style.opacity = '1'
-        undrawn(v.outline)
-      },
-      update: (p) => {
-        if (p >= 1) drawn(v.outline)
-        else if (p > 0) {
-          v.outline.style.visibility = 'visible'
-          v.outline.style.strokeDasharray = `${p} 1`
-        }
-      },
-    }
+    return drawTask(() => v.outline, { begin: () => (v.g.style.opacity = '1') })
   }
 
   private createShape(s: Shape, instant: boolean): ShapeView {
@@ -328,23 +295,15 @@ export class CanvasRenderer {
     }
     undrawn(line)
     head.style.opacity = '0'
-    const sched = revealSchedule(l.label)
-    const dur = writeDuration(l.label)
-    this.queue.push({
-      duration: DRAW_MS,
-      begin: () => undrawn(line),
-      update: (p) => {
-        v.frac = p
-        if (p >= 1) {
-          drawn(line)
-          head.style.opacity = '1'
-        } else if (p > 0) {
-          line.style.visibility = 'visible'
-          line.style.strokeDasharray = `${p} 1`
-        }
-      },
-    })
-    if (l.label) this.queue.push({ duration: dur, update: (p) => (text.textContent = l.label.slice(0, charsAt(sched, p * dur))) })
+    this.queue.push(
+      drawTask(() => line, {
+        progress: (p) => {
+          v.frac = p
+          if (p >= 1) head.style.opacity = '1'
+        },
+      }),
+    )
+    if (l.label) this.queue.push(writeTask(text, l.label))
     return v
   }
 

@@ -1,9 +1,9 @@
 import type { Board } from './types'
-import { AnimQueue, DRAW_MS, TICK_MS, charsAt, revealSchedule, writeDuration, type Task } from './anim'
+import { AnimQueue, TICK_MS, type Task } from './anim'
+import { drawn, drawTask, svg, undrawn, writeTask } from './hand'
 import { mindmapLayout, type Pos } from './layout'
 import { connector, roughEllipse, roughRect, seedOf, tickPath } from './rough'
 
-const NS = 'http://www.w3.org/2000/svg'
 const GLIDE_MS = 400
 const ITEM_H = 36
 const ITEM_PAD = 14
@@ -37,22 +37,6 @@ interface NodeView {
   from: XY
   to: XY
   t0: number
-}
-
-function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string> = {}): SVGElementTagNameMap[K] {
-  const el = document.createElementNS(NS, tag)
-  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v)
-  return el
-}
-
-/** A path not drawn yet. Hidden rather than a zero dash, which round caps would show as a dot. */
-function undrawn(el: SVGPathElement): void {
-  el.style.visibility = 'hidden'
-  el.style.strokeDasharray = '0 1'
-}
-function drawn(el: SVGPathElement): void {
-  el.style.visibility = 'visible'
-  el.style.strokeDasharray = ''
 }
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
@@ -172,44 +156,15 @@ export class MindMapRenderer {
   }
 
   private writeTask(n: NodeView, label: string, rewrite: boolean): Task {
-    const sched = revealSchedule(label)
-    const dur = writeDuration(label)
-    return {
-      duration: dur,
-      begin: () => {
-        n.g.style.opacity = '1'
-        if (rewrite) {
-          n.label = label
-          this.size(n, label)
-          this.geometry(n)
-          undrawn(n.shape)
-        }
-        n.text.textContent = ''
-      },
-      update: (p) => {
-        n.text.textContent = label.slice(0, charsAt(sched, p * dur))
-      },
-    }
-  }
-
-  private drawTask(get: () => SVGPathElement | undefined, duration: number, end?: () => void): Task {
-    return {
-      duration,
-      begin: () => {
-        const el = get()
-        if (el) undrawn(el)
-      },
-      update: (p) => {
-        const el = get()
-        if (!el) return
-        if (p >= 1) drawn(el)
-        else if (p > 0) {
-          el.style.visibility = 'visible'
-          el.style.strokeDasharray = `${p} 1`
-        }
-      },
-      end,
-    }
+    return writeTask(n.text, label, () => {
+      n.g.style.opacity = '1'
+      if (rewrite) {
+        n.label = label
+        this.size(n, label)
+        this.geometry(n)
+        undrawn(n.shape)
+      }
+    })
   }
 
   private fresh(n: NodeView): void {
@@ -223,8 +178,8 @@ export class MindMapRenderer {
       return
     }
     this.hide(n)
-    const tasks: Task[] = [this.writeTask(n, n.label, false), this.drawTask(() => n.shape, DRAW_MS)]
-    if (n.conn) tasks.push(this.drawTask(() => n.conn, DRAW_MS, () => n.kind === 'item' && this.fresh(n)))
+    const tasks: Task[] = [this.writeTask(n, n.label, false), drawTask(() => n.shape)]
+    if (n.conn) tasks.push(drawTask(() => n.conn, { end: () => n.kind === 'item' && this.fresh(n) }))
     this.queue.push(...tasks)
   }
 
@@ -251,7 +206,7 @@ export class MindMapRenderer {
       return
     }
     undrawn(el)
-    this.queue.push(this.drawTask(() => el, TICK_MS, clearAuto))
+    this.queue.push(drawTask(() => el, { duration: TICK_MS, end: clearAuto }))
   }
 
   private leave(n: NodeView): void {
@@ -278,7 +233,7 @@ export class MindMapRenderer {
         this.size(root, root.label)
         this.geometry(root)
         this.showAll(root)
-      } else this.queue.push(this.writeTask(root, board.title, true), this.drawTask(() => root.shape, DRAW_MS))
+      } else this.queue.push(this.writeTask(root, board.title, true), drawTask(() => root.shape))
     }
 
     for (const c of board.categories) {
@@ -303,7 +258,7 @@ export class MindMapRenderer {
             this.geometry(n)
             this.showAll(n)
           } else {
-            this.queue.push(this.writeTask(n, it.text, true), this.drawTask(() => n!.shape, DRAW_MS))
+            this.queue.push(this.writeTask(n, it.text, true), drawTask(() => n!.shape))
           }
         }
       }
