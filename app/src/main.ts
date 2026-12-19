@@ -8,7 +8,7 @@ import { Brain, type View } from './brain'
 import { Listener } from './listen'
 import { cardFile, cardLibrary, health, makeCard, usage } from './api'
 import { exportHtml, exportPng } from './exporter'
-import { CANVAS_H, CANVAS_W, freeSpot, overlaps, type Rect } from './geometry'
+import { Cards } from './cardLife'
 import { penStroke } from './pen'
 import type { Instant } from './commands'
 import type { Actor, Board } from './types'
@@ -148,7 +148,7 @@ function runInstant(cmd: Instant): void {
 const brain = new Brain(store, {
   view: () => view,
   run: runInstant,
-  card: (prompt) => void requestCard(prompt),
+  card: (prompt) => requestCard(prompt),
   log,
   busy: (on) => {
     statusState.busy = on
@@ -158,58 +158,17 @@ const brain = new Brain(store, {
 
 // ── cards ─────────────────────────────────────────────────────────────
 
-const CARD_W = 640, CARD_H = 400
-
-function placeCard(prompt: string, status: 'generating' | 'ready', html = ''): string | undefined {
-  const spot = cardSpot()
-  const r = store.apply({ kind: 'card', card: { prompt, status, html, ...spot } }, 'person')
-  setView('canvas')
-  return r.created
+const cardLife = new Cards(store, makeCard, () => setView('canvas'))
+function requestCard(prompt: string): void {
+  void cardLife.request(prompt)
 }
-
-/** Clear of everything if possible; else clear of other cards (over the diagram); else cascade. */
-function cardSpot(): Rect {
-  const { shapes, cards: cs } = store.board
-  const clear = (r: Rect, against: Rect[]) => !against.some((t) => overlaps(r, t, 0))
-  const a = freeSpot(CARD_W, CARD_H, [...shapes, ...cs])
-  if (clear(a, [...shapes, ...cs])) return a
-  const b = freeSpot(CARD_W, CARD_H, cs)
-  if (clear(b, cs)) return b
-  const last = cs[cs.length - 1]
-  return {
-    x: Math.min(CANVAS_W - CARD_W - 20, last.x + 48),
-    y: Math.min(CANVAS_H - CARD_H - 20, last.y + 48),
-    w: CARD_W,
-    h: CARD_H,
-  }
-}
-
-async function fillCard(id: string, prompt: string): Promise<void> {
-  try {
-    const html = await makeCard(prompt)
-    store.apply({ kind: 'cardset', ref: id, status: 'ready', html }, 'person')
-  } catch (e) {
-    store.apply({ kind: 'cardset', ref: id, status: 'failed', error: (e as Error).message }, 'person')
-  }
-}
-
-async function requestCard(prompt: string): Promise<void> {
-  const id = placeCard(prompt, 'generating')
-  if (id) await fillCard(id, prompt)
-}
-
-cards.onPlace = (id, x, y, w, h) => store.apply({ kind: 'place', ref: id, x, y, w, h }, 'person')
-cards.onClose = (id) => store.applyLine(`remove ${id}`, 'person')
-cards.onRetry = (id) => {
-  const c = store.board.cards.find((x) => x.id === id)
-  if (!c) return
-  store.apply({ kind: 'cardset', ref: id, status: 'generating' }, 'person')
-  void fillCard(id, c.prompt)
-}
+cards.onPlace = (id, x, y, w, h) => cardLife.move(id, x, y, w, h)
+cards.onClose = (id) => cardLife.close(id)
+cards.onRetry = (id) => void cardLife.retry(id)
 
 $('card').addEventListener('click', () => {
   const p = window.prompt('What should the card show? (e.g. "how a context window fills up")')
-  if (p?.trim()) void requestCard(p.trim())
+  if (p?.trim()) requestCard(p.trim())
 })
 
 void cardLibrary().then((items) => {
@@ -220,7 +179,7 @@ void cardLibrary().then((items) => {
     sel.value = ''
     if (!file) return
     try {
-      placeCard(items.find((i) => i.file === file)?.name ?? file, 'ready', await cardFile(file))
+      cardLife.fromLibrary(items.find((i) => i.file === file)?.name ?? file, await cardFile(file))
     } catch (e) {
       log((e as Error).message)
     }
