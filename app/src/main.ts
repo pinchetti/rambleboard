@@ -248,6 +248,23 @@ $('export-deck').addEventListener('click', () => {
   if (!store.board.slides.length) return log('no slides yet: press S to save the current view')
   download(`rambleboard-deck-${stamp()}.html`, new Blob([deckHtml(store.board.title, store.board.slides)], { type: 'text/html' }))
 })
+$('export-pptx').addEventListener('click', async () => {
+  const slides = store.board.slides
+  if (!slides.length) return log('no slides yet: press S to save the current view')
+  const btn = $('export-pptx') as HTMLButtonElement
+  btn.disabled = true
+  log(`making PowerPoint (${slides.length} slide${slides.length === 1 ? '' : 's'})…`)
+  try {
+    const { pptxDeck, browserRasterize } = await import('./pptx')
+    const data = await pptxDeck(store.board.title, slides, browserRasterize)
+    download(`rambleboard-deck-${stamp()}.pptx`, new Blob([data], { type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' }))
+    log('PowerPoint saved')
+  } catch (e) {
+    log(`PowerPoint failed: ${e instanceof Error ? e.message : e}`)
+  } finally {
+    btn.disabled = false
+  }
+})
 store.subscribe((board) => {
   templateSel.value = board.template
   paintSlides()
@@ -553,4 +570,4 @@ function loop(now: number): void {
 requestAnimationFrame(loop)
 
 // Handy for testing from the console.
-;(window as unknown as { rb: unknown }).rb = { store, map, canvas, list, brain, listener, stream, setView, runLine, deck: () => deckHtml(store.board.title, store.board.slides) }
+;(window as unknown as { rb: unknown }).rb = { store, map, canvas, list, brain, listener, stream, setView, runLine, deck: () => deckHtml(store.board.title, store.board.slides), pptx: async () => { const m = await import('./pptx'); return m.pptxDeck(store.board.title, store.board.slides, m.browserRasterize) } }
