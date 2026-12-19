@@ -36,8 +36,6 @@ const list = new ListView($('list'))
 const listener = new Listener()
 let view: View = 'map'
 let selected: string | null = null
-/** The item "tick that" means: the last one added, changed or selected. */
-let lastTouched: string | null = null
 
 // ── status line ───────────────────────────────────────────────────────
 
@@ -74,7 +72,7 @@ function paintTranscript(): void {
 
 function select(key: string | null): void {
   selected = key
-  if (key?.startsWith('#')) lastTouched = key
+  if (key?.startsWith('#')) store.touch(key)
   map.select(key && !key.startsWith('S') ? key : null)
   canvas.select(key?.startsWith('S') ? key : null)
   if (view === 'list') list.render(store.board, selected)
@@ -84,19 +82,12 @@ list.onSelect = select
 canvas.onSelect = select
 list.onTick = (id, ticked) => store.applyLine(`${ticked ? 'tick' : 'untick'} ${id}`, 'person')
 
-let prevItems = new Map<string, string>()
 store.subscribe((board, reason) => {
   const instant = reason !== 'op'
   map.render(board, instant)
   canvas.render(board, instant)
   cards.render(board)
   if (view === 'list') list.render(board, selected)
-  // Track the most recently touched item for "tick that".
-  for (const it of board.items) {
-    const sig = `${it.text}|${it.ticked}`
-    if (prevItems.get(it.id) !== sig && reason === 'op') lastTouched = it.id
-  }
-  prevItems = new Map(board.items.map((i) => [i.id, `${i.text}|${i.ticked}`]))
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify(board))
   } catch {
@@ -106,7 +97,6 @@ store.subscribe((board, reason) => {
 map.render(store.board, true)
 canvas.render(store.board, true)
 cards.render(store.board)
-prevItems = new Map(store.board.items.map((i) => [i.id, `${i.text}|${i.ticked}`]))
 
 function setView(v: View): void {
   view = v
@@ -138,7 +128,7 @@ function runInstant(cmd: Instant): void {
   if (cmd.kind === 'undo') store.undo()
   else if (cmd.kind === 'redo') store.redo()
   else if (cmd.kind === 'tick' || cmd.kind === 'untick') {
-    const id = selected?.startsWith('#') ? selected : lastTouched
+    const id = selected?.startsWith('#') ? selected : store.lastTouched
     if (id) store.applyLine(`${cmd.kind} ${id}`, 'person')
     else log('nothing to tick yet')
   } else if (cmd.kind === 'view') setView(cmd.view)

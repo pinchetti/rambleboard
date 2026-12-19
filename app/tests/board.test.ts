@@ -103,3 +103,48 @@ describe('LineStream', () => {
     expect(ls.errors.map((e) => e.line)).toEqual(['remove #1', 'nonsense'])
   })
 })
+
+describe('"tick that" target', () => {
+  it('is the last item added, changed or ticked, by a person or the model', () => {
+    const s = new Store()
+    s.applyLine('add "Inbox chaos" in "Email"', 'model')
+    s.applyLine('add "Instagram posting" in "Social"', 'model')
+    expect(s.lastTouched).toBe('#2')
+    s.applyLine('rename #1 "Inbox chaos every morning"', 'model')
+    expect(s.lastTouched).toBe('#1')
+    s.applyLine('tick #2', 'person')
+    expect(s.lastTouched).toBe('#2')
+  })
+
+  it('follows a merge to the surviving item', () => {
+    const s = new Store()
+    s.applyLine('add "Newsletters" in "Email"', 'model')
+    s.applyLine('add "Too many emails" in "Email"', 'model')
+    s.applyLine('merge #1 into #2', 'model')
+    expect(s.lastTouched).toBe('#2')
+  })
+
+  it('follows what a person selects, but only real items', () => {
+    const s = new Store()
+    s.applyLine('add "A" in "X"', 'model')
+    s.applyLine('add "B" in "X"', 'model')
+    s.touch('#1')
+    expect(s.lastTouched).toBe('#1')
+    s.touch('#99')
+    expect(s.lastTouched).toBe('#1')
+  })
+
+  it('is empty after undo takes the item away, instead of pointing at nothing', () => {
+    const s = new Store()
+    s.applyLine('add "A" in "X"', 'model')
+    s.undo()
+    expect(s.lastTouched).toBeUndefined()
+  })
+
+  it('is not changed by canvas edits', () => {
+    const s = new Store()
+    s.applyLine('add "A" in "X"', 'model')
+    s.applyLine('node "Claude" icon=model', 'model')
+    expect(s.lastTouched).toBe('#1')
+  })
+})

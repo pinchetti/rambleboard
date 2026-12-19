@@ -32,6 +32,8 @@ export interface ApplyResult {
   error?: string
   /** Id of the item an add created. */
   created?: string
+  /** The checklist item this change was about (what "tick that" means next). */
+  touched?: string
 }
 
 function ensureCategory(b: Board, name: string): Category {
@@ -100,7 +102,7 @@ export function applyOp(board: Board, op: Op, actor: Actor, aliases: Aliases = n
       const id = `#${b.nextId++}`
       b.items.push({ id, text, category: cat.key, ticked: false, notes: [], createdBy: actor })
       if (op.alias) aliases.set(op.alias, id)
-      return { ok: true, board: b, created: id }
+      return { ok: true, board: b, created: id, touched: id }
     }
     case 'category':
       ensureCategory(b, op.name)
@@ -112,7 +114,7 @@ export function applyOp(board: Board, op: Op, actor: Actor, aliases: Aliases = n
       const r = ref(op.ref)
       if (!r.ok) return fail(`move: ${r.error}`)
       r.item.category = ensureCategory(b, op.category).key
-      return { ok: true, board: b }
+      return { ok: true, board: b, touched: r.item.id }
     }
     case 'rename': {
       const r = ref(op.ref)
@@ -120,7 +122,7 @@ export function applyOp(board: Board, op: Op, actor: Actor, aliases: Aliases = n
       const text = op.text.trim()
       if (!text || text.length > MAX_TEXT) return fail('rename: bad text')
       r.item.text = text
-      return { ok: true, board: b }
+      return { ok: true, board: b, touched: r.item.id }
     }
     case 'merge': {
       const src = ref(op.ref)
@@ -131,7 +133,7 @@ export function applyOp(board: Board, op: Op, actor: Actor, aliases: Aliases = n
       dst.item.notes.push(src.item.text, ...src.item.notes)
       b.items = b.items.filter((i) => i.id !== src.item.id)
       b.gone[src.item.id] = `was merged into ${dst.item.id}`
-      return { ok: true, board: b }
+      return { ok: true, board: b, touched: dst.item.id }
     }
     case 'tick':
     case 'untick': {
@@ -139,7 +141,7 @@ export function applyOp(board: Board, op: Op, actor: Actor, aliases: Aliases = n
       if (!r.ok) return fail(`${op.kind}: ${r.error}`)
       r.item.ticked = op.kind === 'tick'
       r.item.tickedBy = op.kind === 'tick' ? actor : undefined
-      return { ok: true, board: b }
+      return { ok: true, board: b, touched: r.item.id }
     }
     case 'remove': {
       if (actor !== 'person') return fail('remove: refused, only people can remove items')
@@ -256,6 +258,7 @@ export class Store {
   private past: Board[] = []
   private future: Board[] = []
   private listeners: Listener[] = []
+  private touchedId?: string
 
   constructor(board: Board = emptyBoard()) {
     this.board = board
@@ -276,9 +279,24 @@ export class Store {
       if (this.past.length > HISTORY) this.past.shift()
       this.future = []
       this.board = r.board
+      if (r.touched) this.touchedId = r.touched
       this.emit('op')
     }
     return r
+  }
+
+  /** A person selected an item: "tick that" now means it. */
+  touch(id: string): void {
+    if (this.board.items.some((i) => i.id === id)) this.touchedId = id
+  }
+
+  /**
+   * The item "tick that" means: the last one added, changed, ticked or selected, as long as it
+   * is still on the board (undo can take it away).
+   */
+  get lastTouched(): string | undefined {
+    const id = this.touchedId
+    return id && this.board.items.some((i) => i.id === id) ? id : undefined
   }
 
   /** A wire-format line (strict) or, for people typing, loose text. */
