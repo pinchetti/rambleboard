@@ -1,0 +1,20 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# never commit real meeting data
+test-audio/
+transcripts/
+boards/
+
+# build + deps
+node_modules/
+dist/
+.venv/
+__pycache__/
+*.pyc
+
+# local tooling
+.claude/settings.local.json
+handoff/
