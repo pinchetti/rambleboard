@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import JSZip from 'jszip'
 import { cardHeading, pictureBox, pptxDeck } from '../src/pptx'
 import type { Slide } from '../src/types'
+import { BUILT_IN } from '../src/theme'
 
 // A 1x1 PNG.
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
@@ -51,5 +52,24 @@ describe('PowerPoint export', () => {
     expect(cardHeading('<h2>Claude&#39;s <b>desk</b> &amp; you</h2>')).toBe("Claude's desk & you")
     expect(cardHeading('<title>Context window</title><h1>Other</h1>')).toBe('Context window')
     expect(cardHeading('<p>no heading</p>')).toBe('Card')
+  })
+
+  it('makes linked labels jump to their slide, and wears the style', async () => {
+    const linked: Slide[] = [
+      { ...slides[0], page: 'P1', links: [{ x: 0.1, y: 0.2, w: 0.2, h: 0.05, page: 'P3' }] },
+      { ...slides[1], page: 'P2', cards: [] },
+      { ...slides[0], id: 'P3', title: 'Marketing', page: 'P3' },
+    ]
+    const svgs: string[] = []
+    const chalk = BUILT_IN.find((t) => t.name === 'Chalkboard')!
+    const data = await pptxDeck('Clinic', linked, async (svg) => (svgs.push(svg), PNG), chalk)
+    expect(svgs[0]).toContain('--paper:#22342c')
+    const zip = await JSZip.loadAsync(data)
+    const s1 = await zip.file('ppt/slides/slide1.xml')!.async('string')
+    expect(s1).toContain('hlinkClick')
+    expect(s1).toContain('ppaction://hlinksldjump')
+    expect(s1).toContain('22342C') // the style's paper as the background
+    const rels = await zip.file('ppt/slides/_rels/slide1.xml.rels')!.async('string')
+    expect(rels).toContain('slide3.xml')
   })
 })

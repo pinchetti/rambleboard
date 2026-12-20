@@ -20,7 +20,7 @@ export function esc(s: string): string {
 }
 
 /** A standalone copy of an on-screen SVG, with the board's styles inlined. */
-export function standaloneSvg(src: SVGSVGElement, width: number, height: number): string {
+export function standaloneSvg(src: SVGSVGElement, width: number, height: number, extraCss = ''): string {
   const clone = src.cloneNode(true) as SVGSVGElement
   // Keep layout classes (e.g. "flat" for templates); drop the one that hides the view.
   clone.classList.remove('off')
@@ -30,16 +30,17 @@ export function standaloneSvg(src: SVGSVGElement, width: number, height: number)
   clone.setAttribute('height', String(height))
   clone.querySelectorAll('.measure, .pen').forEach((n) => n.remove())
   const style = document.createElementNS('http://www.w3.org/2000/svg', 'style')
-  style.textContent = css
+  style.textContent = css + extraCss
   clone.insertBefore(style, clone.firstChild)
   return new XMLSerializer().serializeToString(clone)
 }
 
 /** The visible board as a PNG, at 2x for sharp text. */
-export async function exportPng(svgEl: SVGSVGElement, name = 'board'): Promise<void> {
+/** extraCss: the board's style (slice 11), so the picture looks like the screen. */
+export async function exportPng(svgEl: SVGSVGElement, name = 'board', extraCss = ''): Promise<void> {
   const box = svgEl.getBoundingClientRect()
   const w = Math.max(800, Math.round(box.width)), h = Math.max(450, Math.round(box.height))
-  const markup = standaloneSvg(svgEl, w, h)
+  const markup = standaloneSvg(svgEl, w, h, extraCss)
   const img = new Image()
   const url = URL.createObjectURL(new Blob([markup], { type: 'image/svg+xml' }))
   await new Promise<void>((res, rej) => {
@@ -61,7 +62,7 @@ export async function exportPng(svgEl: SVGSVGElement, name = 'board'): Promise<v
 }
 
 /** Everything in one file that opens offline: map, checklist, canvas, cards (sandboxed). */
-export function exportHtml(board: Board, mapSvg: SVGSVGElement, canvasSvg: SVGSVGElement): void {
+export function exportHtml(board: Board, mapSvg: SVGSVGElement, canvasSvg: SVGSVGElement, extraCss = ''): void {
   const cat = (k: string) => board.categories.find((c) => c.key === k)?.name ?? k
   const list = board.categories
     .map((c) => {
@@ -78,7 +79,7 @@ export function exportHtml(board: Board, mapSvg: SVGSVGElement, canvasSvg: SVGSV
     .join('')
   const doc = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(board.title)}</title>
-<style>${css}
+<style>${css}${extraCss}
 body{display:block;overflow:auto;padding:24px 32px;height:auto}
 .x-wrap{max-width:1200px;margin:0 auto}
 .x-wrap h1{font-family:var(--hand);font-size:32px;margin:0 0 4px}
@@ -97,9 +98,9 @@ body{display:block;overflow:auto;padding:24px 32px;height:auto}
 h3{font-family:var(--hand);font-size:22px;margin:24px 0 8px}
 </style></head><body><div class="x-wrap">
 <h1>${esc(board.title)}</h1><div class="x-meta">${new Date().toLocaleString()} · ${board.items.length} items · made with Rambleboard</div>
-<h3>Mind map</h3><div class="x-svg">${standaloneSvg(mapSvg, 1200, 675)}</div>
+<h3>Mind map</h3><div class="x-svg">${standaloneSvg(mapSvg, 1200, 675, extraCss)}</div>
 <h3>Checklist</h3><div class="x-list">${list}</div>
-${hasCanvas ? `<h3>Drawing</h3><div class="x-svg">${standaloneSvg(canvasSvg, 1200, 675)}</div>` : ''}
+${hasCanvas ? `<h3>Drawing</h3><div class="x-svg">${standaloneSvg(canvasSvg, 1200, 675, extraCss)}</div>` : ''}
 ${cards ? `<h3>Cards</h3>${cards}` : ''}
 </div></body></html>`
   void cat

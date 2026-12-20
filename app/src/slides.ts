@@ -6,6 +6,7 @@ import { sandboxed } from './cards'
 import { esc, standaloneSvg } from './exporter'
 import type { Board, NewSlide, Slide } from './types'
 import { deckPlayer } from './deckPlayer'
+import { fontFaces, themedSvg, themeVars, type Theme } from './theme'
 
 /** Slides are stored this wide; the height follows the view's shape. */
 export const SLIDE_W = 1600
@@ -24,7 +25,25 @@ export function snapshot(svgEl: SVGSVGElement, view: 'map' | 'canvas', title: st
       : []
   // The "just added" highlight is for the live board, not for a slide.
   const svg = standaloneSvg(svgEl, w, h).replace(/(class="[^"]*?)\s*\bfresh\b/g, '$1')
-  return { title, view, svg, w, h, cards }
+  return { title, view, svg, w, h, cards, links: linkBoxes(svgEl, vb?.x ?? 0, vb?.y ?? 0, vw, vh) }
+}
+
+/** Where each linked label sits on the picture (fractions), so PowerPoint can make it clickable. */
+function linkBoxes(svgEl: SVGSVGElement, x0: number, y0: number, vw: number, vh: number): NonNullable<Slide['links']> {
+  const out: NonNullable<Slide['links']> = []
+  const toRoot = svgEl.getScreenCTM?.()?.inverse()
+  if (!toRoot) return out
+  for (const el of svgEl.querySelectorAll<SVGGraphicsElement>('[data-link]')) {
+    const m = el.getScreenCTM?.()
+    if (!m || el.closest('.unplaced')) continue
+    const b = el.getBBox()
+    const k = toRoot.multiply(m)
+    const pts = [[b.x, b.y], [b.x + b.width, b.y + b.height]].map(([x, y]) => new DOMPoint(x, y).matrixTransform(k))
+    const [a, c] = pts
+    const box = { x: (Math.min(a.x, c.x) - x0) / vw, y: (Math.min(a.y, c.y) - y0) / vh, w: Math.abs(c.x - a.x) / vw, h: Math.abs(c.y - a.y) / vh }
+    if (box.w > 0 && box.h > 0) out.push({ ...box, page: el.getAttribute('data-link')! })
+  }
+  return out
 }
 
 /** A slide's picture as an image URL (keeps each slide's styles to itself). */
@@ -42,7 +61,7 @@ const scriptJson = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c').re
  * board (deckPlayer.ts); arrow keys / space / click move on (the first press finishes a slide
  * that is still drawing), R replays it. Print for a PDF: every slide prints finished.
  */
-export function deckHtml(title: string, slides: Slide[]): string {
+export function deckHtml(title: string, slides: Slide[], theme?: Theme): string {
   const sections = slides
     .map((s, i) => {
       const cards = s.cards
@@ -62,13 +81,14 @@ export function deckHtml(title: string, slides: Slide[]): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title>
 <style>
-:root{--paper:#f5f0e6;--ink:#1f2a2e;--muted:#6b7370;--cat:#1f5c45}
+:root{--paper:#f5f0e6;--card:#fffdf8;--ink:#1f2a2e;--muted:#6b7370;--cat:#1f5c45;--head:'Segoe Print','Bradley Hand',cursive;--ui:'Segoe UI',system-ui,sans-serif}
+${theme ? themeVars(theme) + fontFaces(theme) : ''}
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;background:var(--paper);color:var(--ink);font-family:'Segoe UI',system-ui,sans-serif}
+html,body{margin:0;height:100%;background:var(--paper);color:var(--ink);font-family:var(--ui)}
 .slide{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;padding:2.5vh 3vw;gap:1.5vh}
 .slide.on{display:flex}
-.slide h2{margin:0;font-family:'Segoe Print','Bradley Hand',cursive;font-size:clamp(18px,3.2vh,40px);color:var(--cat)}
-.frame{position:relative;background:#fffdf8;border-radius:14px;box-shadow:0 2px 14px #0002;overflow:hidden}
+.slide h2{margin:0;font-family:var(--head);font-size:clamp(18px,3.2vh,40px);color:var(--cat)}
+.frame{position:relative;background:var(--card);border-radius:14px;box-shadow:0 2px 14px #0002;overflow:hidden}
 .frame .pic{position:absolute;inset:0}
 .frame iframe{transition:opacity .4s}
 .frame.drawing iframe{opacity:0}
@@ -86,7 +106,7 @@ html,body{margin:0;height:100%;background:var(--paper);color:var(--ink);font-fam
 </style></head><body>
 ${sections}
 <div class="hint">← → to move · R to replay · F for full screen · print for PDF</div>
-<script type="application/json" id="rb-pics">${scriptJson(slides.map((s) => s.svg))}</script>
+<script type="application/json" id="rb-pics">${scriptJson(slides.map((s) => themedSvg(s.svg, theme)))}</script>
 <script>
 var RB_PLAYER=(${deckPlayer.toString()})();
 (function(){

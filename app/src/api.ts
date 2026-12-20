@@ -8,6 +8,8 @@ export interface OpsRequest {
   instruction?: string
   shapes?: string
   shape_ids?: string[]
+  /** The board's brand voice (slice 11): how new labels are worded. */
+  voice?: string
 }
 
 /** Streams the model's reply; onText gets each chunk as it arrives. */
@@ -23,8 +25,8 @@ export async function streamOps(req: OpsRequest, onText: (chunk: string) => void
   }
 }
 
-export async function makeCard(prompt: string): Promise<string> {
-  const r = await fetch('/api/card', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt }) })
+export async function makeCard(prompt: string, style = ''): Promise<string> {
+  const r = await fetch('/api/card', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt, style }) })
   const j = await r.json().catch(() => ({}))
   if (!r.ok || !j.html) throw new Error(j.error || `card failed (${r.status})`)
   return j.html as string
@@ -66,4 +68,12 @@ export async function usage(): Promise<{ calls: number; cost: number; cost_per_h
   } catch {
     return null
   }
+}
+
+/** A written style guide turned into a style by the model (slice 11). Check it with validTheme. */
+export async function styleFromGuide(text: string, name = ''): Promise<unknown> {
+  const r = await fetch('/api/style', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, name }) })
+  const j = await r.json().catch(() => ({}))
+  if (!r.ok || j.error) throw new Error(j.error || `style import failed (${r.status})`)
+  return j
 }

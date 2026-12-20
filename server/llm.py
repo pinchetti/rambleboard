@@ -10,7 +10,7 @@ from typing import AsyncIterator
 
 from anthropic import AsyncAnthropic
 
-from prompts import BOARD_SYSTEM, CARD_SYSTEM
+from prompts import BOARD_SYSTEM, CARD_SYSTEM, STYLE_SYSTEM
 from settings import PRICES, ROOT, Settings
 
 LOG_DIR = ROOT / "server" / "logs"
@@ -81,15 +81,18 @@ class Model:
 
     # ── cards ────────────────────────────────────────────────────────
 
-    async def card(self, prompt: str) -> str:
+    async def card(self, prompt: str, style: str = "") -> str:
         if self.client is None:
             return offline_card(prompt)
+        ask = f"Make this: {prompt}"
+        if style:
+            ask += f"\n\nMatch the board's style:\n{style}"
         t0 = time.perf_counter()
         kwargs = dict(
             model=self.s.card_model,
             max_tokens=16000,
             system=CARD_SYSTEM,
-            messages=[{"role": "user", "content": f"Make this: {prompt}"}],
+            messages=[{"role": "user", "content": ask}],
             **self.s.card_extra,
         )
         if self.s.card_fallbacks:
@@ -106,6 +109,43 @@ class Model:
             raise ModelError("the model declined to make this card")
         text = "".join(getattr(b, "text", "") for b in final.content if getattr(b, "type", "") == "text")
         return extract_html(text)
+
+
+    # ── styles ───────────────────────────────────────────────────────
+
+    async def style(self, guide: str, name: str = "") -> dict:
+        if self.client is None:
+            return offline_style(guide, name)
+        t0 = time.perf_counter()
+        ask = f"Name: {name}\n\n" if name else ""
+        async with self.client.messages.stream(
+            model=self.s.board_model,
+            max_tokens=1500,
+            system=STYLE_SYSTEM,
+            messages=[{"role": "user", "content": f"{ask}STYLE GUIDE\n{guide}"}],
+            **self.s.board_extra,
+        ) as stream:
+            final = await stream.get_final_message()
+        self._log("style", self.s.board_model, final.usage, (time.perf_counter() - t0) * 1000, final.stop_reason)
+        if final.stop_reason == "refusal":
+            raise ModelError("the model declined this request")
+        text = "".join(getattr(b, "text", "") for b in final.content if getattr(b, "type", "") == "text")
+        return extract_json(text, name)
+
+
+def extract_json(text: str, name: str = "") -> dict:
+    m = re.search(r"\{.*\}", text, re.S)
+    if not m:
+        raise ModelError("the model did not return a style")
+    try:
+        out = json.loads(m.group(0))
+    except json.JSONDecodeError as e:
+        raise ModelError(f"the model's style was not valid JSON: {e}") from e
+    if not isinstance(out, dict):
+        raise ModelError("the model did not return a style")
+    if name:
+        out["name"] = name
+    return out
 
 
 def extract_html(text: str) -> str:
@@ -147,3 +187,37 @@ def offline_card(prompt: str) -> str:
     return f"""<!doctype html><html><head><meta charset="utf-8"><style>
 body{{margin:0;height:100vh;display:grid;place-items:center;background:#f5f0e6;color:#1f2a2e;font:18px 'Segoe Print',cursive;text-align:center}}
 </style></head><body><div><p>No model connected.</p><p style="color:#1f5c45">{safe}</p></div></body></html>"""
+
+
+HEX = re.compile(r"#[0-9a-fA-F]{6}\b")
+
+
+def offline_style(guide: str, name: str = "") -> dict:
+    """No model: take the guide's colours by lightness. Rough, but the board changes."""
+    seen: list[str] = []
+    for h in HEX.findall(guide):
+        if h.lower() not in seen:
+            seen.append(h.lower())
+
+    def lum(h: str) -> float:
+        r, g, b = (int(h[i:i + 2], 16) / 255 for i in (1, 3, 5))
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+    def sat(h: str) -> float:
+        r, g, b = (int(h[i:i + 2], 16) / 255 for i in (1, 3, 5))
+        return max(r, g, b) - min(r, g, b)
+
+    colors: dict = {}
+    if seen:
+        light = sorted(seen, key=lum, reverse=True)
+        dark = sorted(seen, key=lum)
+        colors = {"paper": light[0], "ink": dark[0]}
+        if len(light) > 1:
+            colors["card"] = light[1] if lum(light[1]) > 0.85 else "#ffffff"
+        vivid = sorted((h for h in seen if 0.15 < lum(h) < 0.75), key=sat, reverse=True)
+        if vivid:
+            colors["accent"] = vivid[0]
+        mids = [h for h in dark if 0.03 < lum(h) < 0.4 and h != colors["ink"]]
+        if mids:
+            colors["heading"] = mids[0]
+    return {"name": name or "Imported style", "colors": colors, "fonts": {}, "voice": ""}

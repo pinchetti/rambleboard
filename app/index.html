@@ -35,6 +35,10 @@
         <select id="library" title="Put a ready-made card on the canvas"><option value="">Card library</option></select>
       </div>
       <div class="group">
+        <select id="style" title="The board's style: colours, fonts and brand voice, carried into slides and exports (or say: Board, use the … style)"></select>
+        <input type="file" id="style-file" accept=".json,.md,.markdown,.txt,.css,.html,.htm" hidden />
+      </div>
+      <div class="group">
         <button id="slide" title="A new, empty slide after this one (S, or say: Board, new slide)">+ Slide</button>
         <button id="slides" title="Show or hide the slides">Slides</button>
         <button id="export-png" title="Save the current view as an image">PNG</button>
@@ -77,6 +81,7 @@
       <div id="cards" hidden></div>
       <div id="list" hidden></div>
       <div id="transcript" class="empty" aria-live="off"></div>
+      <div id="picture" hidden><p></p><img alt="" /></div>
     </main>
     </div>
     <div id="ctx" class="ctx" role="menu" hidden></div>

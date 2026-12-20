@@ -12,6 +12,8 @@ export interface BrainUI {
   card(prompt: string): void
   log(msg: string): void
   busy(on: boolean): void
+  /** The board's brand voice, sent with each model call (slice 11). */
+  voice?(): string
 }
 
 /** Time, as the Brain sees it. The browser clock in the app; a fake one in tests. */
@@ -181,7 +183,8 @@ export class Brain {
     })
     try {
       const canvas = this.ui.view() === 'canvas' || job.kind === 'shapes'
-      await this.ops({ ...job.req, board: boardText(this.store.board, { canvas }) }, (chunk) => {
+      const voice = this.ui.voice?.()
+      await this.ops({ ...job.req, board: boardText(this.store.board, { canvas }), ...(voice ? { voice } : {}) }, (chunk) => {
         if (!first) first = this.clock.now() - t0
         ls.push(chunk)
       })

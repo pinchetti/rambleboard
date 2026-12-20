@@ -85,6 +85,8 @@ export interface Slide {
   cards: { x: number; y: number; w: number; h: number; html: string }[]
   /** The deck page (slice 10) this picture belongs to. */
   page?: string
+  /** Labels that open another slide: where they sit, as fractions of the picture. */
+  links?: { x: number; y: number; w: number; h: number; page: string }[]
 }
 
 export interface Board {

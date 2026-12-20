@@ -76,13 +76,14 @@ class OpsRequest(BaseModel):
     instruction: str | None = None
     shapes: str | None = None
     shape_ids: list[str] = []
+    voice: str = ""
 
 
 @app.post("/api/ops")
 async def ops(req: OpsRequest):
     if req.mode not in {"room", "presenter", "directed", "shapes"}:
         raise HTTPException(400, "unknown mode")
-    msg = board_user_message(req.mode, req.board, req.earlier, req.speech, req.instruction, req.shapes)
+    msg = board_user_message(req.mode, req.board, req.earlier, req.speech, req.instruction, req.shapes, req.voice[:800])
 
     async def gen():
         try:
@@ -100,6 +101,7 @@ async def ops(req: OpsRequest):
 
 class CardRequest(BaseModel):
     prompt: str
+    style: str = ""
 
 
 @app.post("/api/card")
@@ -108,12 +110,33 @@ async def card(req: CardRequest):
     if not prompt:
         raise HTTPException(400, "empty prompt")
     try:
-        html = await model.card(prompt)
+        html = await model.card(prompt, req.style.strip()[:1200])
     except ModelError as e:
         return JSONResponse({"error": str(e)}, status_code=502)
     except Exception as e:
         return JSONResponse({"error": f"{type(e).__name__}: {str(e)[:200]}"}, status_code=502)
     return {"html": html}
+
+
+# ── styles (slice 11) ────────────────────────────────────────────────
+
+class StyleRequest(BaseModel):
+    text: str
+    name: str = ""
+
+
+@app.post("/api/style")
+async def style(req: StyleRequest):
+    """A written style guide (brand guide, design notes, CSS) turned into a board style."""
+    text = req.text.strip()[:20000]
+    if not text:
+        raise HTTPException(400, "empty style guide")
+    try:
+        return await model.style(text, req.name.strip()[:60])
+    except ModelError as e:
+        return JSONResponse({"error": str(e)}, status_code=502)
+    except Exception as e:
+        return JSONResponse({"error": f"{type(e).__name__}: {str(e)[:200]}"}, status_code=502)
 
 
 @app.get("/api/cards")

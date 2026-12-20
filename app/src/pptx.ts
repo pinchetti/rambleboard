@@ -6,18 +6,18 @@
  */
 import type { Slide } from './types'
 import { slideImage } from './slides'
+import { DEFAULT_THEME, firstFont, pptColor, themedSvg, type Theme } from './theme'
 
 /** Turns a slide's SVG into a PNG data URL. Browsers draw it on a canvas; tests pass a fake. */
-export type Rasterize = (svg: string, w: number, h: number) => Promise<string>
+export type Rasterize = (svg: string, w: number, h: number, background?: string) => Promise<string>
 
 // 16:9 in inches (PowerPoint's "Widescreen").
 const W = 13.333
 const H = 7.5
 const MARGIN = 0.4
 const TITLE_H = 0.7
-const INK = '1F2A2E'
-const GREEN = '1F5C45'
-const PAPER = 'F5F0E6'
+/** A fully transparent pixel: stretched over a linked label, it makes the label clickable. */
+const CLEAR_PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII='
 
 /** Where a w×h picture fits under the title, centred. */
 export function pictureBox(w: number, h: number): { x: number; y: number; w: number; h: number } {
@@ -42,7 +42,15 @@ function decode(s: string): string {
   )
 }
 
-export async function pptxDeck(title: string, slides: Slide[], rasterize: Rasterize): Promise<ArrayBuffer> {
+/**
+ * Labels that open another slide (slice 10) become clickable areas that jump to that slide's
+ * first picture. The style (slice 11) sets the colours, the title font and the picture.
+ */
+export async function pptxDeck(title: string, slides: Slide[], rasterize: Rasterize, theme: Theme = DEFAULT_THEME): Promise<ArrayBuffer> {
+  const INK = pptColor(theme.colors.ink), HEAD = pptColor(theme.colors.heading), PAPER = pptColor(theme.colors.paper), CARD = pptColor(theme.colors.card)
+  const MUTED = pptColor(theme.colors.muted)
+  const firstOf = new Map<string, number>()
+  slides.forEach((s, i) => s.page && !firstOf.has(s.page) && firstOf.set(s.page, i + 1))
   const { default: PptxGenJS } = await import('pptxgenjs')
   const pptx = new PptxGenJS()
   pptx.layout = 'LAYOUT_WIDE'
@@ -54,20 +62,28 @@ export async function pptxDeck(title: string, slides: Slide[], rasterize: Raster
     slide.background = { color: PAPER }
     slide.addText(s.title, {
       x: MARGIN, y: MARGIN, w: W - MARGIN * 2, h: TITLE_H,
-      fontFace: 'Segoe Print', fontSize: 26, color: GREEN, bold: true, align: 'center', valign: 'middle', fit: 'shrink',
+      fontFace: firstFont(theme.fonts.headings), fontSize: 26, color: HEAD, bold: true, align: 'center', valign: 'middle', fit: 'shrink',
     })
     const box = pictureBox(s.w, s.h)
-    slide.addImage({ data: await rasterize(s.svg, s.w, s.h), ...box, altText: s.title })
+    slide.addImage({ data: await rasterize(themedSvg(s.svg, theme, true), s.w, s.h, `#${PAPER}`), ...box, altText: s.title })
+    for (const l of s.links ?? []) {
+      const to = firstOf.get(l.page)
+      if (!to) continue
+      slide.addImage({
+        data: CLEAR_PNG, x: box.x + l.x * box.w, y: box.y + l.y * box.h, w: l.w * box.w, h: l.h * box.h,
+        hyperlink: { slide: to, tooltip: `Go to slide ${to}` }, altText: 'Link to another slide',
+      })
+    }
     for (const c of s.cards) {
       slide.addText(
         [
           { text: cardHeading(c.html), options: { bold: true, fontSize: 14, color: INK, breakLine: true } },
-          { text: 'Live card: open the HTML deck to play it.', options: { fontSize: 10, color: '6B7275' } },
+          { text: 'Live card: open the HTML deck to play it.', options: { fontSize: 10, color: MUTED } },
         ],
         {
           x: box.x + c.x * box.w, y: box.y + c.y * box.h, w: c.w * box.w, h: c.h * box.h,
-          shape: pptx.ShapeType.roundRect, rectRadius: 0.1, fill: { color: 'FFFFFF' }, line: { color: INK, width: 1.5 },
-          fontFace: 'Segoe UI', align: 'center', valign: 'middle', margin: 8,
+          shape: pptx.ShapeType.roundRect, rectRadius: 0.1, fill: { color: CARD }, line: { color: INK, width: 1.5 },
+          fontFace: firstFont(theme.fonts.ui), align: 'center', valign: 'middle', margin: 8,
         },
       )
     }
@@ -77,7 +93,7 @@ export async function pptxDeck(title: string, slides: Slide[], rasterize: Raster
 }
 
 /** Draws the SVG on a canvas at 1.5× for a crisp picture on a projector. */
-export const browserRasterize: Rasterize = (svg, w, h) =>
+export const browserRasterize: Rasterize = (svg, w, h, background = '#f5f0e6') =>
   new Promise((resolve, reject) => {
     const img = new Image()
     img.onload = () => {
@@ -87,7 +103,7 @@ export const browserRasterize: Rasterize = (svg, w, h) =>
       canvas.height = Math.round(h * k)
       const ctx = canvas.getContext('2d')
       if (!ctx) return reject(new Error('no canvas'))
-      ctx.fillStyle = `#${PAPER}`
+      ctx.fillStyle = background
       ctx.fillRect(0, 0, canvas.width, canvas.height)
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
       resolve(canvas.toDataURL('image/png'))

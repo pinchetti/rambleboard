@@ -10,6 +10,7 @@ export type Instant =
   | { kind: 'stop' }
   | { kind: 'template'; key: TemplateKey }
   | { kind: 'slide' }
+  | { kind: 'style'; name: string }
 
 export type Heard =
   | { kind: 'instant'; cmd: Instant }
@@ -34,6 +35,8 @@ function instant(raw: string): Instant | null {
   if (/^(untick|untick that|untick it)$/.test(t)) return { kind: 'untick' }
   if (/^stop listening$/.test(t)) return { kind: 'stop' }
   if (/^(?:save|take|make)\s+(?:this|that|it)?\s*(?:as\s+)?(?:a\s+)?slide$|^(?:new|add a?)\s+slide$/.test(t)) return { kind: 'slide' }
+  const sm = /^(?:apply|use|switch to|change to|put on)\s+(?:the\s+|my\s+|our\s+)?(.+?)\s+(?:style(?:\s+guide)?|theme|look|branding|brand)$/.exec(t)
+  if (sm) return { kind: 'style', name: sm[1] }
   const tm = /^(?:make|turn)\s+(?:this|it)\s+(?:into\s+)?(.+)$|^(?:switch to|use|show)\s+(?:a\s+|the\s+)?(.+?)(?:\s+template)?$/.exec(t)
   if (tm) {
     const key = templateFromWords(tm[1] ?? tm[2])

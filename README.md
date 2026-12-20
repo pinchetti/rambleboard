@@ -8,7 +8,7 @@ Rambleboard listens to a conversation and builds the board while people talk: is
 
 **Status:** pre-alpha, being built in the open. First live use: a small-business clinic on Zoom, 14 January 2027.
 
-**Working now (slices 0–10):** listening to the room, grouping issues into a mind map or list, an architecture canvas that builds itself from what the presenter says, draw-and-speak labelling, ticks, sandboxed explainer cards, templates (priorities, pros & cons, SWOT, process, timeline, hierarchy), items nested under other items, slides (each its own board, in a sidebar; right-click a label to make a slide from it, and the label links to it in the deck) with an HTML or PowerPoint deck, and export. Not yet tried in a real meeting.
+**Working now (slices 0–11):** listening to the room, grouping issues into a mind map or list, an architecture canvas that builds itself from what the presenter says, draw-and-speak labelling, ticks, sandboxed explainer cards, templates (priorities, pros & cons, SWOT, process, timeline, hierarchy), items nested under other items, slides (each its own board, in a sidebar; right-click a label to make a slide from it, and the label links to it in the deck) with an HTML or PowerPoint deck (labels link to their slides in both), styles with a brand voice (built in, or imported from a style file or a written style guide), and export. Not yet tried in a real meeting.
 
 ## What it does
 

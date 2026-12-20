@@ -5,6 +5,7 @@
  */
 import { upgradeBoard } from './board'
 import type { Board, Slide } from './types'
+import { validTheme, type Theme } from './theme'
 
 export interface Page {
   /** "P1", "P2"... never reused. */
@@ -18,6 +19,8 @@ export interface Page {
 }
 
 export interface Deck {
+  /** The deck's style (slice 11). None: the default look. */
+  theme?: Theme
   pages: Page[]
   /** The open page. */
   current: string
@@ -43,7 +46,8 @@ export function loadDeck(raw: unknown, board: Board): Deck {
     if (open) {
       open.board = board
       const next = Math.max(d.nextPage ?? 1, ...pages.map((p) => num(p.id) + 1))
-      return { pages, current: open.id, nextPage: next }
+      const theme = validTheme(d.theme) ?? undefined
+      return { pages, current: open.id, nextPage: next, ...(theme ? { theme } : {}) }
     }
   }
   const legacy = board.slides ?? []

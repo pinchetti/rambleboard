@@ -6,7 +6,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from llm import ModelError, extract_html, offline_ops  # noqa: E402
+from llm import ModelError, extract_html, extract_json, offline_ops, offline_style  # noqa: E402
 from prompts import board_user_message  # noqa: E402
 from stt import SR, Segmenter, clean  # noqa: E402
 
@@ -82,3 +82,24 @@ def test_offline_ops_never_removes():
 def test_user_message_layout():
     m = board_user_message("shapes", "#1 [Email] A", "", "users here", shapes_text="S1 box")
     assert m.index("MODE: shapes") < m.index("CURRENT BOARD") < m.index("SHAPES TO LABEL") < m.index("NEW SPEECH")
+
+
+def test_voice_goes_into_the_board_message():
+    msg = board_user_message("room", "", "", "hello", voice="Plain words, no jargon.")
+    assert "BRAND VOICE" in msg and "Plain words, no jargon." in msg
+    assert "BRAND VOICE" not in board_user_message("room", "", "", "hello")
+
+
+def test_style_json_is_found_and_named():
+    out = extract_json('Here you go: {"name": "X", "colors": {"paper": "#ffffff"}} done', "Clinic")
+    assert out["name"] == "Clinic" and out["colors"]["paper"] == "#ffffff"
+    with pytest.raises(ModelError):
+        extract_json("no json here")
+
+
+def test_offline_style_reads_colours_by_lightness():
+    guide = "Paper #f2efe9, ink #1c2622, pine #1f3a33, coral #cf4329, white #ffffff"
+    out = offline_style(guide, "Clinic")
+    assert out["name"] == "Clinic"
+    assert out["colors"]["paper"] == "#ffffff" and out["colors"]["ink"] == "#1c2622"
+    assert out["colors"]["accent"] == "#cf4329"

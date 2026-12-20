@@ -85,8 +85,10 @@ Rules:
 
 
 def board_user_message(mode: str, board_text: str, earlier: str, speech: str, instruction: str | None = None,
-                       shapes_text: str | None = None) -> str:
+                       shapes_text: str | None = None, voice: str = "") -> str:
     parts = [f"MODE: {mode}", "", "CURRENT BOARD", board_text.strip() or "(empty)", ""]
+    if voice.strip():
+        parts += ["BRAND VOICE (word new labels this way; keep the speaker's meaning and the length rules)", voice.strip(), ""]
     if earlier.strip():
         parts += ["EARLIER SPEECH (already handled, for context only)", earlier.strip(), ""]
     if shapes_text:
@@ -95,3 +97,14 @@ def board_user_message(mode: str, board_text: str, earlier: str, speech: str, in
         parts += ["INSTRUCTION FROM THE HOST", instruction.strip(), ""]
     parts += ["NEW SPEECH", speech.strip() or "(none)"]
     return "\n".join(parts)
+
+
+STYLE_SYSTEM = """You turn a brand or style guide into a style for a whiteboard app. Reply ONLY with one JSON object, no other text:
+
+{"name": "...", "colors": {"paper": "#rrggbb", "card": "#rrggbb", "ink": "#rrggbb", "muted": "#rrggbb", "heading": "#rrggbb", "accent": "#rrggbb", "tick": "#rrggbb", "fresh": "#rrggbb"}, "fonts": {"labels": "...", "headings": "...", "ui": "..."}, "voice": "..."}
+
+- paper: the page background. card: sheets on it (usually white or near-white). ink: body text. muted: secondary text. heading: the colour for headings and titles. accent: the one highlight colour. tick: a success/done colour. fresh: a soft highlight for something just added (a pale tint).
+- Use the guide's own hex values. Text colours must stay readable on paper.
+- fonts: CSS font stacks. Name the guide's fonts first, then sensible fallbacks that most computers have, e.g. "'Figtree', 'Segoe UI', system-ui, sans-serif". labels: the font for short notes on the board; headings: for headings and titles; ui: small interface text.
+- voice: two to four short sentences on how this brand words things (tone, words to use or avoid), for writing short labels. Empty if the guide says nothing about voice.
+- name: the brand's name plus "style" is fine, unless a name is given."""

@@ -9,6 +9,8 @@
   --fresh: #ffe9a8;
   --hand: 'Segoe Print', 'Bradley Hand', 'Caveat', 'Comic Sans MS', cursive;
   --ui: 'Segoe UI', system-ui, sans-serif;
+  --card: #fffdf8;
+  --head: var(--hand);
 }
 
 * { box-sizing: border-box; }
@@ -42,8 +44,8 @@ main { position: relative; min-height: 0; }
 /* ── board ─────────────────────────────────────────────── */
 .label { font-family: var(--hand); fill: var(--ink); }
 .label.item { font-size: 17px; }
-.label.cat { font-size: 19px; font-weight: 700; fill: var(--cat); }
-.label.root { font-size: 24px; font-weight: 700; }
+.label.cat { font-size: 19px; font-weight: 700; fill: var(--cat); font-family: var(--head); }
+.label.root { font-size: 24px; font-weight: 700; font-family: var(--head); }
 .measure { visibility: hidden; }
 
 .shape { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -72,9 +74,9 @@ main { position: relative; min-height: 0; }
 /* ── list ──────────────────────────────────────────────── */
 #list { position: absolute; inset: 0; background: var(--paper); overflow: auto; padding: 24px 40px; }
 .list-inner { max-width: 760px; margin: 0 auto; columns: 2 320px; column-gap: 40px; }
-#list h1 { font-family: var(--hand); font-size: 28px; column-span: all; margin: 0 0 12px; }
+#list h1 { font-family: var(--head); font-size: 28px; column-span: all; margin: 0 0 12px; }
 #list section { break-inside: avoid; margin-bottom: 18px; }
-#list h2 { font-family: var(--hand); color: var(--cat); font-size: 20px; margin: 0 0 6px; cursor: pointer; }
+#list h2 { font-family: var(--head); color: var(--cat); font-size: 20px; margin: 0 0 6px; cursor: pointer; }
 #list ul { list-style: none; margin: 0; padding: 0; }
 #list li { display: flex; gap: 10px; align-items: center; padding: 5px 4px; font-family: var(--hand); font-size: 17px; border-radius: 6px; cursor: pointer; }
 #list li.new { animation: appear 0.4s ease-out; }
@@ -106,10 +108,10 @@ body.talking .listen select { background: var(--accent); color: #fff; }
 #canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; user-select: none; touch-action: none; transition: opacity 0.25s; cursor: crosshair; }
 #canvas.off { opacity: 0; pointer-events: none; }
 #board { position: absolute; inset: 0; }
-#canvas .canvas-bg { fill: #fffdf8; stroke: #00000010; stroke-width: 2; }
+#canvas .canvas-bg { fill: var(--card); stroke: #00000010; stroke-width: 2; }
 #canvas .ink { fill: none; stroke: var(--accent); stroke-width: 3.5; stroke-linecap: round; stroke-linejoin: round; opacity: 0.75; }
 #canvas g.shape { fill: none; stroke: none; transition: opacity 0.3s; cursor: pointer; }
-#canvas g.shape .outline { fill: #ffffffb0; stroke: var(--ink); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+#canvas g.shape .outline { fill: color-mix(in srgb, var(--card) 70%, transparent); stroke: var(--ink); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 #canvas g.shape.freeform .outline { fill: none; }
 #canvas g.shape.node .outline { stroke: var(--cat); }
 #canvas g.shape.selected .outline { stroke: var(--accent); stroke-width: 3.5; }
@@ -118,7 +120,7 @@ body.talking .listen select { background: var(--accent); color: #fff; }
 #canvas .icon { fill: none; stroke: var(--cat); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; transition: opacity 0.2s; }
 #canvas .arrow { fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; }
 #canvas .arrowhead { fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; transition: opacity 0.15s; }
-#canvas .link-label { font-size: 17px; fill: var(--muted); paint-order: stroke; stroke: #fffdf8; stroke-width: 5px; }
+#canvas .link-label { font-size: 17px; fill: var(--muted); paint-order: stroke; stroke: var(--card); stroke-width: 5px; }
 
 /* ── cards ──────────────────────────────────────────────────────── */
 #cards { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
@@ -154,7 +156,7 @@ body.talking .listen select { background: var(--accent); color: #fff; }
 #pages-list li.on { border-color: var(--accent); background: #fff; }
 #pages-list li:hover { background: #fff; }
 #pages-list .n { position: absolute; left: 4px; top: 4px; font-size: 11px; color: var(--muted); }
-#pages-list img, #pages-list .blank { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #fffdf8; border: 1px solid #0002; border-radius: 6px; }
+#pages-list img, #pages-list .blank { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: var(--card); border: 1px solid #0002; border-radius: 6px; }
 #pages-list .t { display: block; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--hand); }
 #pages-list li.pic .t { color: var(--muted); font-style: italic; }
 #pages-list .x { position: absolute; right: 6px; top: 6px; padding: 0 5px; font-size: 13px; line-height: 1.3; border: 1px solid #0002; border-radius: 5px; background: #fff; cursor: pointer; opacity: 0; }
@@ -173,3 +175,10 @@ body.talking .listen select { background: var(--accent); color: #fff; }
 .ctx button:hover, .ctx button:focus { background: var(--paper); }
 #template { margin-left: 6px; }
 body:has(#pages:not([hidden])) #log { left: 204px; }
+
+/* Styles (slice 11) */
+#picture { position: absolute; inset: 0; z-index: 5; background: var(--paper); display: grid; grid-template-rows: auto 1fr; gap: 8px; padding: 14px 18px; }
+#picture[hidden] { display: none; }
+#picture p { margin: 0; color: var(--muted); font-size: 13px; }
+#picture img { width: 100%; height: 100%; object-fit: contain; min-height: 0; }
+#style { max-width: 160px; }
