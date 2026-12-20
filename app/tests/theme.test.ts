@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
+import { afterEach } from 'vitest'
 import { BUILT_IN, DEFAULT_THEME, findTheme, fontFaces, themedSvg, themeVars, validTheme } from '../src/theme'
+import { LOCAL_STYLES } from '../src/localStyles'
+import { roughEllipse, setSketch } from '../src/rough'
 import { classify } from '../src/commands'
 import { deckHtml } from '../src/slides'
 
@@ -77,5 +80,53 @@ describe('styles', () => {
     expect(html).toContain('--paper:#f2efe9')
     expect(html).toContain("font-family:'Figtree'")
     expect(html).toMatch(/rb-pics">\[".*--cat:#1f3a33/)
+  })
+})
+
+describe('the built-in styles', () => {
+  /** Relative luminance difference and hue distance, enough to see headings are not the text colour. */
+  const rgb = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
+  const apart = (a: string, b: string) => {
+    const [x, y] = [rgb(a), rgb(b)]
+    return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2])
+  }
+
+  it('give headings a colour clearly different from the text under them', () => {
+    for (const t of [...BUILT_IN, ...LOCAL_STYLES]) expect(apart(t.colors.heading, t.colors.ink), t.name).toBeGreaterThan(90)
+  })
+
+  it('include Cyberpunk (black, glowing) and Leather notebook (sketchy, bold, ruled)', () => {
+    const cyber = BUILT_IN.find((t) => t.name === 'Cyberpunk')!
+    expect(cyber.colors.paper).toBe('#07070d')
+    expect(cyber.look).toEqual({ glow: true })
+    expect(themeVars(cyber)).toContain('drop-shadow')
+    const book = BUILT_IN.find((t) => t.name === 'Leather notebook')!
+    expect(book.look).toEqual({ sketch: true, bold: true, ruled: true, leather: true })
+    expect(themeVars(book)).toContain('font-weight:700')
+    expect(findTheme(BUILT_IN, 'the leather notebook style')).toBe(book)
+  })
+
+  it('keeps a look through a style file, dropping anything it does not know', () => {
+    expect(validTheme({ name: 'X', look: { glow: true, sketch: 'yes', evil: true } })!.look).toEqual({ glow: true })
+    expect(validTheme({ name: 'X' })!.look).toBeUndefined()
+  })
+})
+
+describe('sketchy ovals', () => {
+  const ends = (d: string) => {
+    const pts = [...d.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])])
+    return { first: pts[0], last: pts[pts.length - 1] }
+  }
+  afterEach(() => setSketch(false))
+
+  it('overlap their start normally, and stop short of it when sketchy', () => {
+    const tidy = ends(roughEllipse(0, 0, 100, 40, 7))
+    setSketch(true)
+    const loose = ends(roughEllipse(0, 0, 100, 40, 7))
+    const gap = (e: { first: number[]; last: number[] }) => Math.hypot(e.first[0] - e.last[0], e.first[1] - e.last[1])
+    expect(gap(loose)).toBeGreaterThan(8)
+    // The tidy one runs on past its start (an overshoot), the sketchy one ends before it, outside.
+    expect(Math.atan2(tidy.last[1], tidy.last[0])).toBeGreaterThan(Math.atan2(tidy.first[1], tidy.first[0]))
+    expect(Math.atan2(loose.last[1], loose.last[0])).toBeLessThan(Math.atan2(loose.first[1], loose.first[0]))
   })
 })

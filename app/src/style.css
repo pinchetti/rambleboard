@@ -2,7 +2,7 @@
   --paper: #f5f0e6;
   --ink: #1f2a2e;
   --muted: #6b7370;
-  --cat: #1f5c45;
+  --cat: #23805a;
   --accent: #e2725b;
   --tick: #2e9e5b;
   --tick-auto: #9fd3b0;
@@ -146,15 +146,15 @@ body.talking .listen select { background: var(--accent); color: #fff; }
 /* Slides (slice 10): every slide is a board; the sidebar on the left moves between them. */
 .work { display: flex; min-height: 0; }
 .work main { flex: 1; min-width: 0; }
-#pages { width: 190px; flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 10px 8px; border-right: 1px solid #00000014; background: #fbf8f1; overflow: hidden; font-size: 13px; }
+#pages { width: 190px; flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 10px 8px; border-right: 1px solid #00000014; background: var(--card); overflow: hidden; font-size: 13px; }
 #pages[hidden] { display: none; }
 #pages .pages-bar { display: flex; gap: 6px; align-items: baseline; }
 #pages-count { color: var(--muted); }
 #pages-list { list-style: none; margin: 0; padding: 0 2px 0 0; display: grid; grid-template-columns: minmax(0, 1fr); overflow-x: hidden; gap: 10px; overflow-y: auto; min-height: 0; flex: 1; align-content: start; }
 #pages-list li { position: relative; padding: 4px 4px 4px 22px; border-radius: 8px; cursor: pointer; border: 2px solid transparent; }
 #pages-list li.sub { margin-left: 14px; }
-#pages-list li.on { border-color: var(--accent); background: #fff; }
-#pages-list li:hover { background: #fff; }
+#pages-list li.on { border-color: var(--accent); background: var(--paper); }
+#pages-list li:hover { background: var(--paper); }
 #pages-list .n { position: absolute; left: 4px; top: 4px; font-size: 11px; color: var(--muted); }
 #pages-list img, #pages-list .blank { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: var(--card); border: 1px solid #0002; border-radius: 6px; }
 #pages-list .t { display: block; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--hand); }

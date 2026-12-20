@@ -26,6 +26,8 @@ export class StyleLibrary {
   constructor(
     private shelf: Shelf,
     private readGuide: GuideReader,
+    /** Styles kept on this computer only (`styles.local/`), offered like built-in ones. */
+    private local: Theme[] = [],
   ) {
     const raw = shelf.read()
     this.imported = Array.isArray(raw) ? raw.map(validTheme).filter((t): t is Theme => !!t) : []
@@ -33,7 +35,8 @@ export class StyleLibrary {
 
   /** Built-in styles first (unless an imported one replaced them), then the imported ones. */
   all(): Theme[] {
-    return [...BUILT_IN.filter((b) => !this.imported.some((t) => t.name === b.name)), ...this.imported]
+    const ready = [...BUILT_IN, ...this.local.filter((l) => !BUILT_IN.some((b) => b.name === l.name))]
+    return [...ready.filter((b) => !this.imported.some((t) => t.name === b.name)), ...this.imported]
   }
 
   byName(name: string): Theme | undefined {

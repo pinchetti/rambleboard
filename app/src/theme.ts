@@ -33,14 +33,31 @@ export interface Theme {
   fontFiles?: { family: string; weight?: string; style?: string; src: string }[]
   /** How the model words new labels and cards, in the owner's brand voice. */
   voice?: string
+  /** Beyond colours and fonts. */
+  look?: Look
 }
+
+export interface Look {
+  /** Lines and words glow in their own colour, like neon. */
+  glow?: boolean
+  /** Looser, hand-drawn outlines: ovals whose end doesn't quite meet their start. */
+  sketch?: boolean
+  /** Every label in bold, for handwriting that has to be read from across the room. */
+  bold?: boolean
+  /** Ruled lines and a margin on the page, like a notebook. */
+  ruled?: boolean
+  /** A leather cover round the page: the bars above and below. */
+  leather?: boolean
+}
+
+const LOOKS = ['glow', 'sketch', 'bold', 'ruled', 'leather'] as const
 
 const HAND = "'Segoe Print', 'Bradley Hand', 'Caveat', 'Comic Sans MS', cursive"
 const UI = "'Segoe UI', system-ui, sans-serif"
 
 export const DEFAULT_THEME: Theme = {
   name: 'Rambleboard',
-  colors: { paper: '#f5f0e6', card: '#fffdf8', ink: '#1f2a2e', muted: '#6b7370', heading: '#1f5c45', accent: '#e2725b', tick: '#2e9e5b', fresh: '#ffe9a8' },
+  colors: { paper: '#f5f0e6', card: '#fffdf8', ink: '#1f2a2e', muted: '#6b7370', heading: '#23805a', accent: '#e2725b', tick: '#2e9e5b', fresh: '#ffe9a8' },
   fonts: { labels: HAND, headings: HAND, ui: UI },
 }
 
@@ -55,6 +72,26 @@ export const BUILT_IN: Theme[] = [
     name: 'Chalkboard',
     colors: { paper: '#22342c', card: '#2b4137', ink: '#f2efe2', muted: '#b9c4bb', heading: '#ffd479', accent: '#ff9f80', tick: '#9be3a8', fresh: '#4a6152' },
     fonts: { labels: HAND, headings: HAND, ui: UI },
+  },
+  {
+    name: 'Cyberpunk',
+    colors: { paper: '#07070d', card: '#0d0d1a', ink: '#d9f7ff', muted: '#7d86b3', heading: '#ff2bd6', accent: '#00f0ff', tick: '#39ff14', fresh: '#2a1550' },
+    fonts: {
+      labels: "'Bahnschrift', 'Consolas', 'Segoe UI', sans-serif",
+      headings: "'Bahnschrift SemiBold', 'Bahnschrift', 'Consolas', 'Segoe UI', sans-serif",
+      ui: "'Bahnschrift', 'Segoe UI', sans-serif",
+    },
+    look: { glow: true },
+  },
+  {
+    name: 'Leather notebook',
+    colors: { paper: '#f3e8cf', card: '#fbf3df', ink: '#22264a', muted: '#7d6c55', heading: '#8a2f1c', accent: '#6b3d22', tick: '#2f6b3a', fresh: '#f4dc8f' },
+    fonts: {
+      labels: "'Segoe Print', 'Bradley Hand', 'Ink Free', 'Comic Sans MS', cursive",
+      headings: "'Ink Free', 'Segoe Print', 'Bradley Hand', 'Comic Sans MS', cursive",
+      ui: UI,
+    },
+    look: { sketch: true, bold: true, ruled: true, leather: true },
   },
 ]
 
@@ -90,13 +127,41 @@ export function validTheme(raw: unknown): Theme | null {
         }))
     : []
   const voice = typeof r.voice === 'string' ? r.voice.trim().slice(0, 800) : ''
-  return { name, colors, fonts, ...(fontFiles.length ? { fontFiles } : {}), ...(voice ? { voice } : {}) }
+  const raw2 = (r.look ?? {}) as Record<string, unknown>
+  const look: Look = {}
+  for (const k of LOOKS) if (raw2[k] === true) look[k] = true
+  return { name, colors, fonts, ...(fontFiles.length ? { fontFiles } : {}), ...(voice ? { voice } : {}), ...(Object.keys(look).length ? { look } : {}) }
 }
 
-/** The style as CSS custom properties (the names style.css uses). */
+/** The style as CSS custom properties (the names style.css uses), and the rules for its look. */
 export function themeVars(t: Theme, selector = ':root'): string {
   const c = t.colors
-  return `${selector}{--paper:${c.paper};--card:${c.card};--ink:${c.ink};--muted:${c.muted};--cat:${c.heading};--accent:${c.accent};--tick:${c.tick};--tick-auto:${c.tick}88;--fresh:${c.fresh};--hand:${t.fonts.labels};--head:${t.fonts.headings};--ui:${t.fonts.ui}}`
+  return `${selector}{--paper:${c.paper};--card:${c.card};--ink:${c.ink};--muted:${c.muted};--cat:${c.heading};--accent:${c.accent};--tick:${c.tick};--tick-auto:${c.tick}88;--fresh:${c.fresh};--hand:${t.fonts.labels};--head:${t.fonts.headings};--ui:${t.fonts.ui}}${lookCss(t.look)}`
+}
+
+/** The look as CSS. Works on the live board, in slide pictures and in exports, which all use the same classes. */
+function lookCss(l: Look | undefined): string {
+  if (!l) return ''
+  let css = ''
+  if (l.glow) {
+    const glow = (v: string, r = 4) => `filter:drop-shadow(0 0 ${r / 2}px ${v}) drop-shadow(0 0 ${r}px ${v})`
+    css +=
+      `.shape,.flow,.flow-head,.conn,.label{${glow('var(--accent)', 3)}}` +
+      `.node.cat .shape,.conn.cat,.label.cat{${glow('var(--cat)')}}` +
+      `.node.root .shape{${glow('var(--accent)', 6)}}` +
+      `.tick{${glow('var(--tick)')}}` +
+      `.label.item{filter:drop-shadow(0 0 2px var(--accent))}`
+  }
+  if (l.bold) css += `.label,.label.item{font-weight:700}#list li{font-weight:700}`
+  if (l.ruled)
+    css +=
+      `main,.frame{background-image:linear-gradient(90deg,transparent 46px,#c2413566 46px,#c2413566 48px,transparent 48px),` +
+      `repeating-linear-gradient(180deg,transparent 0,transparent 31px,#5b7fb033 31px,#5b7fb033 32px)}`
+  if (l.leather)
+    css +=
+      `header.bar,#input{background:radial-gradient(ellipse at 30% 20%,#7a4a2c,#4e2c18 70%,#3d2212);color:#f1e2c4;border-color:#2b170b}` +
+      `header.bar .opt,header.bar .brand{color:#f1e2c4}#status{color:#d9c39c}header.bar{box-shadow:inset 0 -3px 0 #2b170b66}`
+  return css
 }
 
 export function fontFaces(t: Theme): string {

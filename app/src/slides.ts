@@ -81,7 +81,7 @@ export function deckHtml(title: string, slides: Slide[], theme?: Theme): string 
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title>
 <style>
-:root{--paper:#f5f0e6;--card:#fffdf8;--ink:#1f2a2e;--muted:#6b7370;--cat:#1f5c45;--head:'Segoe Print','Bradley Hand',cursive;--ui:'Segoe UI',system-ui,sans-serif}
+:root{--paper:#f5f0e6;--card:#fffdf8;--ink:#1f2a2e;--muted:#6b7370;--cat:#23805a;--head:'Segoe Print','Bradley Hand',cursive;--ui:'Segoe UI',system-ui,sans-serif}
 ${theme ? themeVars(theme) + fontFaces(theme) : ''}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--paper);color:var(--ink);font-family:var(--ui)}

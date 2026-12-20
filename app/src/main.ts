@@ -10,6 +10,8 @@ import { cardFile, cardLibrary, health, makeCard, styleFromGuide, usage } from '
 import { exportHtml, exportPng } from './exporter'
 import { Cards } from './cardLife'
 import { penStroke } from './pen'
+import { setSketch } from './rough'
+import { LOCAL_STYLES } from './localStyles'
 import { TEMPLATES, type TemplateKey } from './templates'
 import { deckHtml, slideImage } from './slides'
 import { pageNumber, pageOf, pageTitle } from './deck'
@@ -33,7 +35,7 @@ const deck = saved.open()
 // ── styles (slice 11): colours, fonts and brand voice for the whole deck ──
 
 /** The styles this browser knows; imported ones are kept here for every deck. */
-const styles = new StyleLibrary(saved.styles, (text) => styleFromGuide(text))
+const styles = new StyleLibrary(saved.styles, (text) => styleFromGuide(text), LOCAL_STYLES)
 const theme = (): Theme => deck.theme ?? DEFAULT_THEME
 /** The style as CSS for exports; nothing for the default look (it's already in the stylesheet). */
 const styleCss = (): string => (deck.theme ? themeVars(deck.theme) + fontFaces(deck.theme) : '')
@@ -41,6 +43,7 @@ const themeEl = document.createElement('style')
 themeEl.id = 'rb-theme'
 document.head.append(themeEl)
 themeEl.textContent = styleCss()
+setSketch(!!deck.theme?.look?.sketch)
 const mapSvg = $<HTMLElement>('board') as unknown as SVGSVGElement
 const canvasSvg = $<HTMLElement>('canvas') as unknown as SVGSVGElement
 const map = new MindMapRenderer(mapSvg)
@@ -473,6 +476,7 @@ async function fontsOf(t: Theme): Promise<void> {
 
 async function setStyle(t: Theme): Promise<void> {
   session.setTheme(deckTheme(t))
+  setSketch(!!t.look?.sketch)
   themeEl.textContent = styleCss()
   paintStyleSel()
   await fontsOf(t)
