@@ -4,12 +4,14 @@ Short definitions of the domain words in the code, so a change uses the same nam
 
 - **Board**: one thinking surface: a title, categories (headings) with items, and a canvas of shapes and cards. Only people remove things.
 - **Store**: holds the open board and its undo history; every change goes through it as an op.
-- **Label**: anything on a board with text a person can point at: an item, a heading (`cat:key`) or a canvas shape (`S3`). A label can **link** to a slide.
+- **Label**: anything on a board with text a person can point at: an item, a heading (`cat:key`) or a canvas shape (`S3`). A label can **link** to a slide. The board module (`board.ts`: `labels`, `labelOf`, `linksTo`) is the one place that knows which things are labels.
 - **Slide** (in the code, a **page**, `P1`, `P2`…): one board in the deck. Slides from before slice 10 are **pictures**: they can be presented, not edited.
 - **Deck**: the slides in order, the open one, and the deck's style.
 - **Deck session** (`session.ts`): the deck, the Store and each slide's undo history kept in step. Opening, adding, renaming, moving and removing slides go through it. The open slide's board is the one in the Store.
+- **Slide shown**: the slide on screen. Usually the open slide; a picture slide can be shown over it instead (`session.shown`). Editing the board, opening or adding a slide, or removing the picture puts the open board back on screen. The sidebar highlight and Present both follow it.
 - **Shot**: a picture of a slide (its map, and its drawing if it has one), used for the sidebar, the HTML deck and PowerPoint. Shots are stored without a style.
 - **Slide camera** (`camera.ts`): takes the shots. It finishes drawing first and can wait for the board to go still.
 - **Style**: colours, fonts and a brand voice for the whole deck (`theme.ts`, type `Theme`). It is applied when a shot is shown.
 - **Style library** (`styles.ts`): the built-in styles plus the ones imported in this browser. An imported style with a built-in's name replaces it.
 - **Brand voice**: the part of a style that tells the model how to word new labels and cards.
+- **Typed lines** (`typed.ts`): text typed or pasted into the input box, and lines streamed in as the model (the demo, the stress test). `> words` are heard as speech; plain text labels a selected shape or becomes an item. One stream runs at a time, and opening a slide stops it.

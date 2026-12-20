@@ -111,11 +111,45 @@ describe('the deck session', () => {
     expect(s.deck.pages.find((p) => p.id === 'P2')!.board!.title).toBe('Shop 3')
   })
 
-  it("won't open a picture from an older version", () => {
+  it('shows a picture from an older version over the open board, without opening it', () => {
+    const d = loadDeck(null, { ...emptyBoard('Shop'), slides: [shot('P1')], nextSlide: 2 })
+    const { s, events } = session(d)
+    expect(s.open('P1')).toBe(true)
+    expect(s.deck.current).toBe('P2')
+    expect(s.shown).toBe('P1')
+    expect(s.shownPicture?.id).toBe('P1')
+    expect(s.shownIndex()).toBe(0)
+    expect(events).toEqual(['changed'])
+    expect(s.open('P9')).toBe(false)
+    s.open('P2')
+    expect(s.shown).toBe('P2')
+    expect(s.shownPicture).toBeUndefined()
+  })
+
+  it('an edit to the board, a new slide or removing the picture puts the board back on screen', () => {
     const d = loadDeck(null, { ...emptyBoard('Shop'), slides: [shot('P1')], nextSlide: 2 })
     const { s } = session(d)
-    expect(s.open('P1')).toBe(false)
-    expect(s.deck.current).toBe('P2')
+    s.open('P1')
+    add(s, 'Plan')
+    expect(s.shown).toBe('P2')
+    s.open('P1')
+    const { page } = s.add('Growth')
+    expect(s.shown).toBe(page.id)
+    s.open('P1')
+    s.store.undo() // undo isn't an edit made while looking at the picture: it stays
+    expect(s.shown).toBe('P1')
+    s.remove('P1')
+    expect(s.shown).toBe(page.id)
+    expect(s.shownPicture).toBeUndefined()
+  })
+
+  it('Present starts at the slide shown', () => {
+    const d = loadDeck(null, { ...emptyBoard('Shop'), slides: [shot('P1')], nextSlide: 2 })
+    const { s } = session(d)
+    s.slides() // picture the open board
+    expect(s.shownIndex()).toBe(1)
+    s.open('P1')
+    expect(s.shownIndex()).toBe(0)
   })
 
   it('saves without the open board, and reloads with it from the board save', () => {

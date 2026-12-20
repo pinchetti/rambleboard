@@ -1,4 +1,4 @@
-import { emptyBoard, LineStream, upgradeBoard } from './board'
+import { emptyBoard, labelOf, upgradeBoard, type Label } from './board'
 import { DEMO_LINES, stressLines } from './demo'
 import { ListView } from './list'
 import { MindMapRenderer } from './render'
@@ -12,7 +12,8 @@ import { Cards } from './cardLife'
 import { penStroke } from './pen'
 import { TEMPLATES, type TemplateKey } from './templates'
 import { deckHtml, slideImage } from './slides'
-import { deckSlides, loadDeck, pageNumber, pageOf, pageTitle, type Deck } from './deck'
+import { loadDeck, pageNumber, pageOf, pageTitle, type Deck } from './deck'
+import { TypedLines } from './typed'
 import { DeckSession } from './session'
 import { SlideCamera } from './camera'
 import { deckTheme, StyleLibrary, styleFileName } from './styles'
@@ -267,7 +268,7 @@ function shootSoon(): void {
 
 session.onChange((e) => {
   if (e === 'opened') {
-    streaming++ // a demo or pasted lines stop at the slide they started on
+    typed.stop() // a demo or pasted lines stop at the slide they started on
     camera.cancel()
     select(null)
     map.frame(250, performance.now() + 1000) // the camera goes straight to the new board
@@ -275,17 +276,13 @@ session.onChange((e) => {
   paintPages()
 })
 
-/** Open a slide: a board in place, or a picture from an older version over it. */
-function goTo(id: string): void {
-  if (session.open(id)) showPicture(null)
-  else if (pageOf(deck, id)) showPicture(id)
-}
+/** Go to a slide: a board in place, or a picture from an older version over it. */
+const goTo = (id: string): void => void session.open(id)
 
 /** A new, empty slide after this one, opened. From a label: titled with it, and the label opens it. */
 function newSlide(title = 'New slide', fromRef?: string): void {
   const r = session.add(title, fromRef)
   if (r.error) log(r.error)
-  showPicture(null)
   log(`slide ${pageNumber(deck, r.page.id)}: ${title}`)
 }
 
@@ -303,29 +300,28 @@ function deleteSlide(id: string): void {
   const p = pageOf(deck, id)
   if (!p) return
   if (!window.confirm(`Delete slide ${pageNumber(deck, id)}, "${pageTitle(p)}"? This can't be undone.`)) return
-  if (!session.remove(id).ok) return log("that's the only slide: use More → Clear this slide instead")
-  if (viewing === id) showPicture(null)
+  if (!session.remove(id).ok) log("that's the only slide: use More → Clear this slide instead")
 }
 
 // ── the slide sidebar ─────────────────────────────────────────────────
 
 /** A picture-only slide (from before slides were boards), shown where the board is. */
-let viewing: string | null = null
-function showPicture(id: string | null): void {
+let pictured: string | null = null
+function paintPicture(): void {
   const el = $('picture')
-  const p = id ? pageOf(deck, id) : undefined
-  viewing = p?.shots[0] ? p.id : null
-  el.hidden = !viewing
-  if (p?.shots[0]) {
-    el.querySelector('p')!.textContent = `Slide ${pageNumber(deck, p.id)} is a picture saved by an older version: it can be presented, not edited.`
-    el.querySelector('img')!.src = slideImage({ svg: themedSvg(p.shots[0].svg, deck.theme) })
-  }
-  paintPages()
+  const p = session.shownPicture
+  el.hidden = !p
+  const key = p ? `${p.id} ${deck.theme?.name ?? ''}` : null
+  if (!p || key === pictured) return void (pictured = key)
+  pictured = key
+  el.querySelector('p')!.textContent = `Slide ${pageNumber(deck, p.id)} is a picture saved by an older version: it can be presented, not edited.`
+  el.querySelector('img')!.src = slideImage({ svg: themedSvg(p.shots[0].svg, deck.theme) })
 }
 
 const pagesEl = $('pages')
 let dragging: string | null = null
 function paintPages(): void {
+  paintPicture()
   $('slides').classList.toggle('on', !pagesEl.hidden)
   $('pages-count').textContent = String(deck.pages.length)
   $('pages-list').replaceChildren(
@@ -333,7 +329,7 @@ function paintPages(): void {
       const li = document.createElement('li')
       li.draggable = true
       li.dataset.id = p.id
-      li.classList.toggle('on', p.id === (viewing ?? deck.current))
+      li.classList.toggle('on', p.id === session.shown)
       li.classList.toggle('sub', !!p.from)
       li.classList.toggle('pic', !p.board)
       const shot = p.shots[0]
@@ -390,10 +386,7 @@ $('slides').addEventListener('click', () => {
   cards.position()
 })
 if (localStorage.getItem(SAVE_KEY + ':sidebar') === 'off') pagesEl.hidden = true
-$('present').addEventListener('click', () => {
-  const at = viewing ?? deck.current
-  presentDeck(Math.max(0, deckSlides(deck).findIndex((s) => s.page === at)))
-})
+$('present').addEventListener('click', () => presentDeck(session.shownIndex()))
 $('export-deck').addEventListener('click', () => {
   download(`rambleboard-deck-${stamp()}.html`, new Blob([deckHtml(deckTitle(), slidesNow(), deck.theme)], { type: 'text/html' }))
 })
@@ -416,7 +409,6 @@ $('export-pptx').addEventListener('click', async () => {
 store.subscribe((board, reason) => {
   templateSel.value = board.template
   if (reason !== 'load') shootSoon()
-  if (reason === 'op' && viewing) showPicture(null)
   // The sidebar shows titles: keep the open one's current.
   const li = pagesEl.querySelector('li.on .t')
   if (li && li.textContent !== board.title) li.textContent = board.title
@@ -427,26 +419,10 @@ paintPages()
 
 // ── right-click a label: a new slide from it (slice 10) ───────────────
 
-interface Label {
-  ref: string
-  text: string
-  link?: string
-}
 /** The label under the pointer: an item, a heading or a canvas shape (not the title: that's this slide). */
 function labelAt(target: EventTarget | null): Label | null {
   const key = (target as Element | null)?.closest?.('[data-key]')?.getAttribute('data-key')
-  const b = store.board
-  if (!key || key === 'root') return null
-  if (key.startsWith('cat:')) {
-    const c = b.categories.find((x) => `cat:${x.key}` === key)
-    return c ? { ref: key, text: c.name, link: c.link } : null
-  }
-  if (/^S\d/.test(key)) {
-    const sh = b.shapes.find((x) => x.id === key)
-    return sh && sh.label ? { ref: key, text: sh.label, link: sh.link } : null
-  }
-  const it = b.items.find((x) => x.id === key)
-  return it ? { ref: key, text: it.text, link: it.link } : null
+  return key ? labelOf(store.board, key) : null
 }
 
 const menu = $('ctx')
@@ -539,7 +515,6 @@ async function setStyle(t: Theme): Promise<void> {
   await fontsOf(t)
   redraw()
   shootSoon()
-  if (viewing) showPicture(viewing)
   log(`style: ${t.name}`)
 }
 
@@ -672,66 +647,31 @@ $<HTMLInputElement>('file').addEventListener('change', async (e) => {
 
 // ── input box ─────────────────────────────────────────────────────────
 
-function selectedCategoryName(): string | undefined {
-  if (!selected) return undefined
-  const key = selected.startsWith('cat:') ? selected.slice(4) : store.board.items.find((i) => i.id === selected)?.category
-  return store.board.categories.find((c) => c.key === key)?.name
-}
-
-function runLine(line: string, who: Actor): void {
-  // "> words": as if said out loud (presenter), e.g. to try the model without a mic.
-  if (line.startsWith('>')) {
-    const t = performance.now()
-    const text = line.slice(1).trim()
+const typed = new TypedLines({
+  store,
+  hear: (p, source) => brain.hear(p, source),
+  said: (text) => {
     lines.push(text)
     paintTranscript()
-    brain.hear({ text, start: t - 1500, end: t }, view === 'canvas' ? 'presenter' : 'room')
-    return
-  }
-  // Plain text with a canvas shape selected: label it.
-  if (selected?.startsWith('S') && who === 'person' && !/^\w+\s+[#SLC]\d/i.test(line) && !line.includes('"')) {
-    const r = store.applyLine(`label ${selected} "${line.replace(/"/g, "'")}"`, 'person')
-    if (!r.ok) log(`refused: ${r.error}`)
-    return
-  }
-  const r = store.applyLine(line, who, { loose: who === 'person', defaultCategory: selectedCategoryName() })
-  if (!r.ok) log(`refused: ${line}  (${r.error})`)
-}
-
-let streaming = 0
-function stream(src: string[], gapMs: number, onDone?: () => void): void {
-  const run = ++streaming
-  const ls = new LineStream(store, 'model', (line, error) => log(`refused: ${line}  (${error})`))
-  let i = 0
-  const next = () => {
-    if (run !== streaming) return
-    if (i >= src.length) {
-      ls.end()
-      onDone?.()
-      return
-    }
-    ls.push(src[i++] + '\n')
-    window.setTimeout(next, gapMs)
-  }
-  next()
-}
+  },
+  selected: () => selected,
+  view: () => view,
+  log,
+})
+const runLine = (line: string, who: Actor) => typed.line(line, who)
 
 $('input').addEventListener('submit', (e) => {
   e.preventDefault()
   const input = $<HTMLInputElement>('line')
-  const ls = input.value.split(/\r?\n/).filter((l) => l.trim())
+  const text = input.value
   input.value = ''
-  if (ls.length === 1) runLine(ls[0], actor())
-  else if (actor() === 'model') stream(ls, 700)
-  else for (const l of ls) runLine(l, 'person')
+  typed.lines(text, actor())
 })
 $('line').addEventListener('paste', (e) => {
   const text = (e as ClipboardEvent).clipboardData?.getData('text') ?? ''
   if (!text.includes('\n')) return
   e.preventDefault()
-  const ls = text.split(/\r?\n/).filter((l) => l.trim())
-  if (actor() === 'model') stream(ls, 700)
-  else for (const l of ls) runLine(l, 'person')
+  typed.lines(text, actor() === 'model' ? 'model' : 'person')
 })
 
 // ── buttons and keys ──────────────────────────────────────────────────
@@ -742,21 +682,21 @@ $('view-canvas').addEventListener('click', () => setView('canvas'))
 $('undo').addEventListener('click', () => store.undo())
 $('redo').addEventListener('click', () => store.redo())
 $('clear').addEventListener('click', () => {
-  streaming++
+  typed.stop()
   store.reset(freshBoard())
 })
 $('demo').addEventListener('click', () => {
-  streaming++
+  typed.stop()
   store.reset(freshBoard())
   setView('map')
-  stream(DEMO_LINES, 1400)
+  typed.stream(DEMO_LINES, 1400)
 })
 $('stress').addEventListener('click', () => {
-  streaming++
+  typed.stop()
   store.reset(freshBoard())
   setView('map')
   perf.start()
-  stream(stressLines(50), 300, () => perf.stopWhenIdle())
+  typed.stream(stressLines(50), 300, () => perf.stopWhenIdle())
 })
 $('export-png').addEventListener('click', () => {
   const target = view === 'canvas' ? canvasSvg : mapSvg
@@ -886,4 +826,4 @@ function loop(now: number): void {
 requestAnimationFrame(loop)
 
 // Handy for testing from the console.
-;(window as unknown as { rb: unknown }).rb = { store, session, camera, styles, map, canvas, list, brain, listener, stream, setView, runLine, deck, goTo, newSlide, setStyle, allStyles: () => styles.all(), deckHtml: () => deckHtml(deckTitle(), slidesNow(), deck.theme), pptx: async () => { const m = await import('./pptx'); return m.pptxDeck(deckTitle(), slidesNow(), m.browserRasterize, theme()) } }
+;(window as unknown as { rb: unknown }).rb = { store, session, camera, styles, map, canvas, list, brain, listener, typed, stream: (ls: string[], gap: number) => typed.stream(ls, gap), setView, runLine, deck, goTo, newSlide, setStyle, allStyles: () => styles.all(), deckHtml: () => deckHtml(deckTitle(), slidesNow(), deck.theme), pptx: async () => { const m = await import('./pptx'); return m.pptxDeck(deckTitle(), slidesNow(), m.browserRasterize, theme()) } }

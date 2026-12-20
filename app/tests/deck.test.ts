@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
 import { JSDOM } from 'jsdom'
-import { applyOp, emptyBoard, Store } from '../src/board'
-import { addPage, deckSlides, deckToSave, linksTo, loadDeck, movePage, newDeck, removePage } from '../src/deck'
+import { applyOp, emptyBoard, labelOf, labels, linksTo, Store, unlinkAll } from '../src/board'
+import { addPage, deckSlides, deckToSave, loadDeck, movePage, newDeck, removePage } from '../src/deck'
 import { deckHtml } from '../src/slides'
 import type { Board, Slide } from '../src/types'
 
@@ -102,6 +102,22 @@ describe('labels that open a slide', () => {
     expect(linksTo(b, 'P2')).toEqual(['#1', 'cat:work', 'S1'])
     b = applyOp(b, { kind: 'pagelink', ref: '#1', page: null }, 'person').board
     expect(b.items[0].link).toBeUndefined()
+  })
+
+  it('knows every label kind in one place', () => {
+    let b = withItems('Overview', 'Email')
+    b = applyOp(b, { kind: 'shape', shape: { kind: 'box', x: 0, y: 0, w: 100, h: 60 } }, 'person').board
+    b = applyOp(b, { kind: 'shape', shape: { kind: 'box', x: 200, y: 0, w: 100, h: 60 } }, 'person').board
+    b = applyOp(b, { kind: 'label', ref: 'S1', text: 'Claude' }, 'person').board
+    b = applyOp(b, { kind: 'pagelink', ref: 'cat:work', page: 'P2' }, 'person').board
+    expect(labels(b).map((l) => l.ref)).toEqual(['#1', 'cat:work', 'S1'])
+    expect(labelOf(b, 'cat:work')).toEqual({ ref: 'cat:work', text: 'Work', link: 'P2' })
+    expect(labelOf(b, 'S1')).toEqual({ ref: 'S1', text: 'Claude' })
+    expect(labelOf(b, 'S2')).toBeNull() // a shape with no text isn't a label yet
+    expect(labelOf(b, 'root')).toBeNull()
+    const c = structuredClone(b)
+    unlinkAll(c, 'P2')
+    expect(linksTo(c, 'P2')).toEqual([])
   })
 
   it('refuses the model, unknown labels and bad slide ids', () => {

@@ -4,8 +4,8 @@
  * the others keep their own board and undo history until they are opened again. Everything that
  * opens, adds, renames, moves or removes a slide goes through here, so that rule lives in one place.
  */
-import { emptyBoard, Store, type History } from './board'
-import { addPage, deckSlides, deckToSave, linksTo, movePage, openPage, pageOf, pageTitle, removePage, type Deck, type Page } from './deck'
+import { emptyBoard, linksTo, Store, type History } from './board'
+import { addPage, deckSlides, deckToSave, movePage, openPage, pageOf, pageTitle, removePage, type Deck, type Page } from './deck'
 import type { Theme } from './theme'
 import type { Board, Slide } from './types'
 
@@ -16,7 +16,10 @@ export interface SessionDeps {
   save(deck: Deck): void
 }
 
-/** opened: another slide is open (its board is in the Store). changed: the deck's slides, order, pictures or style changed. */
+/**
+ * opened: another slide is open (its board is in the Store). changed: the deck's slides, order,
+ * pictures or style changed, or the slide shown did.
+ */
 export type SessionEvent = 'opened' | 'changed'
 
 export interface Result {
@@ -29,12 +32,18 @@ export class DeckSession {
   /** Undo histories of the slides that aren't open. */
   private histories = new Map<string, History>()
   private listeners: ((e: SessionEvent) => void)[] = []
+  /** A picture slide shown over the open board, or null: the open board is shown. */
+  private showing: string | null = null
 
   constructor(
     readonly deck: Deck,
     private deps: SessionDeps,
   ) {
     this.store = new Store(openPage(deck).board!)
+    // Editing the board means looking at it: a picture shown over it goes.
+    this.store.subscribe((_, reason) => {
+      if (reason === 'op' && this.showing) this.show(null)
+    })
   }
 
   onChange(fn: (e: SessionEvent) => void): void {
@@ -69,10 +78,40 @@ export class DeckSession {
     this.emit('changed')
   }
 
-  /** Open a slide that has a board. Pictures from older versions can't be opened: false. */
+  /** The slide on screen: a picture slide shown over the board, or else the open one. */
+  get shown(): string {
+    return this.showing ?? this.deck.current
+  }
+
+  /** The picture slide shown over the board, if one is. */
+  get shownPicture(): Page | undefined {
+    return this.showing ? pageOf(this.deck, this.showing) : undefined
+  }
+
+  /** Where the shown slide starts among the deck's slides (for Present). */
+  shownIndex(): number {
+    return Math.max(0, deckSlides(this.deck).findIndex((s) => s.page === this.shown))
+  }
+
+  private show(id: string | null): void {
+    if (this.showing === id) return
+    this.showing = id
+    this.emit('changed')
+  }
+
+  /**
+   * Go to a slide: a board slide opens in place; a picture from an older version is shown over the
+   * open board (it can be presented, not edited). False: no such slide, or nothing to show.
+   */
   open(id: string): boolean {
     const target = pageOf(this.deck, id)
-    if (!target?.board) return false
+    if (!target) return false
+    if (!target.board) {
+      if (!target.shots.length) return false
+      this.show(id)
+      return true
+    }
+    this.show(null)
     if (id === this.deck.current) return true
     this.picture()
     this.switchTo(target)
@@ -137,6 +176,7 @@ export class DeckSession {
     const r = removePage(this.deck, id)
     if (!r.ok) return { ok: false, error: "that's the only slide with a board" }
     this.histories.delete(id)
+    if (this.showing === id) this.showing = null
     if (r.open) {
       this.switchTo(pageOf(this.deck, r.open)!, false)
       return { ok: true }

@@ -154,6 +154,63 @@ function resolveCard(b: Board, ref: string): Card | undefined {
 
 const taken = (b: Board) => [...b.shapes, ...b.cards]
 
+// ── labels: what a person can point at and link to a slide ──
+
+/** Something on a board with text a person can point at: an item (`#3`), a heading (`cat:key`) or a canvas shape (`S3`). */
+export interface Label {
+  ref: string
+  text: string
+  /** The slide it opens. */
+  link?: string
+}
+
+type Holder = { link?: string }
+
+/** Every label holder on the board, in a fixed order: items, headings, shapes. */
+function holders(b: Board): { ref: string; text: string; holder: Holder }[] {
+  return [
+    ...b.items.map((x) => ({ ref: x.id, text: x.text, holder: x as Holder })),
+    ...b.categories.map((x) => ({ ref: `cat:${x.key}`, text: x.name, holder: x as Holder })),
+    ...b.shapes.map((x) => ({ ref: x.id, text: x.label ?? '', holder: x as Holder })),
+  ]
+}
+
+const asLabel = (h: { ref: string; text: string; holder: Holder }): Label => ({ ref: h.ref, text: h.text, ...(h.holder.link ? { link: h.holder.link } : {}) })
+
+/** The thing a label ref names, for changing it; stale or unknown refs are refused. */
+function findHolder(b: Board, ref: string, aliases: Aliases): { ok: true; holder: Holder } | { ok: false; error: string } {
+  if (ref.startsWith('cat:')) {
+    const c = b.categories.find((x) => x.key === catKey(ref.slice(4)))
+    return c ? { ok: true, holder: c } : { ok: false, error: `no such heading ${ref}` }
+  }
+  if (/^S\d/i.test(ref)) {
+    const s = resolveShape(b, ref, aliases)
+    return s.ok ? { ok: true, holder: s.shape } : s
+  }
+  const r = resolveRef(b, ref, aliases)
+  return r.ok ? { ok: true, holder: r.item } : r
+}
+
+/** Every label on the board that has text. */
+export function labels(b: Board): Label[] {
+  return holders(b).filter((h) => h.text).map(asLabel)
+}
+
+/** The label a ref names (as a renderer's `data-key` gives it), or null: unknown, or a shape without text. */
+export function labelOf(b: Board, ref: string): Label | null {
+  return labels(b).find((l) => l.ref === ref) ?? null
+}
+
+/** Refs of the labels that open `page` (for the pagelink op). */
+export function linksTo(b: Board, page: string): string[] {
+  return holders(b).filter((h) => h.holder.link === page).map((h) => h.ref)
+}
+
+/** Unlink every label that opens `page`, in place (for boards that aren't open, so there's no undo). */
+export function unlinkAll(b: Board, page: string): void {
+  for (const h of holders(b)) if (h.holder.link === page) delete h.holder.link
+}
+
 /**
  * Apply one operation. Pure: returns a new board, never mutates the old one.
  * Invariants: only people remove; stale ids are refused, never guessed.
@@ -372,20 +429,10 @@ export function applyOp(board: Board, op: Op, actor: Actor, aliases: Aliases = n
       if (actor !== 'person') return fail('link: only people link slides')
       const page = op.page?.trim().toUpperCase() || null
       if (page !== null && !/^P\d+$/.test(page)) return fail(`link: bad slide ${op.page}`)
-      let target: { link?: string } | undefined
-      if (op.ref.startsWith('cat:')) target = b.categories.find((c) => c.key === catKey(op.ref.slice(4)))
-      else if (/^S\d/i.test(op.ref)) {
-        const s = resolveShape(b, op.ref, aliases)
-        if (!s.ok) return fail(`link: ${s.error}`)
-        target = s.shape
-      } else {
-        const r = ref(op.ref)
-        if (!r.ok) return fail(`link: ${r.error}`)
-        target = r.item
-      }
-      if (!target) return fail(`link: no such label ${op.ref}`)
-      if (page) target.link = page
-      else delete target.link
+      const t = findHolder(b, op.ref, aliases)
+      if (!t.ok) return fail(`link: ${t.error}`)
+      if (page) t.holder.link = page
+      else delete t.holder.link
       return { ok: true, board: b }
     }
     case 'cardset': {

@@ -3,7 +3,7 @@
  * lives in the Store while it is; the others keep their board, plus the pictures taken when
  * they were last left, which is what the sidebar and the exports show.
  */
-import { upgradeBoard } from './board'
+import { unlinkAll, upgradeBoard } from './board'
 import type { Board, Slide } from './types'
 import { validTheme, type Theme } from './theme'
 
@@ -106,19 +106,6 @@ export function removePage(d: Deck, id: string): { ok: boolean; open?: string } 
   if (id !== d.current) return { ok: true }
   const near = [...d.pages.slice(i), ...d.pages.slice(0, i).reverse()].find((p) => p.board)!
   return { ok: true, open: near.id }
-}
-
-/** Labels on a board that open `page`, as refs for the pagelink op. */
-export function linksTo(b: Board, page: string): string[] {
-  return [
-    ...b.items.filter((x) => x.link === page).map((x) => x.id),
-    ...b.categories.filter((x) => x.link === page).map((x) => `cat:${x.key}`),
-    ...b.shapes.filter((x) => x.link === page).map((x) => x.id),
-  ]
-}
-
-function unlinkAll(b: Board, page: string): void {
-  for (const x of [...b.items, ...b.categories, ...b.shapes]) if (x.link === page) delete x.link
 }
 
 /** Every slide in the deck, in order, each tagged with its page. */
