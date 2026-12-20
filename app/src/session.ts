@@ -1,0 +1,165 @@
+/**
+ * The deck session: the deck, the Store and every slide's undo history, kept in step. The open
+ * slide's board is the one in the Store (the deck's copy of it is out of date while it is open);
+ * the others keep their own board and undo history until they are opened again. Everything that
+ * opens, adds, renames, moves or removes a slide goes through here, so that rule lives in one place.
+ */
+import { emptyBoard, Store, type History } from './board'
+import { addPage, deckSlides, deckToSave, linksTo, movePage, openPage, pageOf, pageTitle, removePage, type Deck, type Page } from './deck'
+import type { Theme } from './theme'
+import type { Board, Slide } from './types'
+
+export interface SessionDeps {
+  /** Pictures of a board, as the slides of page `page` (the slide camera). */
+  picture(board: Board, page: string): Slide[]
+  /** Keep the deck (the open board is left out: the page saves it on every change). */
+  save(deck: Deck): void
+}
+
+/** opened: another slide is open (its board is in the Store). changed: the deck's slides, order, pictures or style changed. */
+export type SessionEvent = 'opened' | 'changed'
+
+export interface Result {
+  ok: boolean
+  error?: string
+}
+
+export class DeckSession {
+  readonly store: Store
+  /** Undo histories of the slides that aren't open. */
+  private histories = new Map<string, History>()
+  private listeners: ((e: SessionEvent) => void)[] = []
+
+  constructor(
+    readonly deck: Deck,
+    private deps: SessionDeps,
+  ) {
+    this.store = new Store(openPage(deck).board!)
+  }
+
+  onChange(fn: (e: SessionEvent) => void): void {
+    this.listeners.push(fn)
+  }
+
+  private emit(e: SessionEvent): void {
+    this.save()
+    for (const fn of this.listeners) fn(e)
+  }
+
+  save(): void {
+    this.deps.save(deckToSave(this.deck))
+  }
+
+  get current(): Page {
+    return openPage(this.deck)
+  }
+
+  /** The deck's title: its first slide's. */
+  get title(): string {
+    return pageTitle(this.deck.pages[0])
+  }
+
+  get theme(): Theme | undefined {
+    return this.deck.theme
+  }
+
+  setTheme(t: Theme | undefined): void {
+    if (t) this.deck.theme = t
+    else delete this.deck.theme
+    this.emit('changed')
+  }
+
+  /** Open a slide that has a board. Pictures from older versions can't be opened: false. */
+  open(id: string): boolean {
+    const target = pageOf(this.deck, id)
+    if (!target?.board) return false
+    if (id === this.deck.current) return true
+    this.picture()
+    this.switchTo(target)
+    return true
+  }
+
+  /** Put `target`'s board in the Store, with its own undo history; the open one's goes to the deck. */
+  private switchTo(target: Page, keepOpen = true): void {
+    const cur = keepOpen ? pageOf(this.deck, this.deck.current) : undefined
+    const board = this.store.board
+    this.deck.current = target.id
+    const history = this.store.swap(target.board!, this.histories.get(target.id))
+    if (cur) {
+      cur.board = board
+      this.histories.set(cur.id, history)
+    }
+    this.histories.delete(target.id)
+    this.emit('opened')
+  }
+
+  /**
+   * A new, empty slide after this one (and the slides made from it), opened. From a label
+   * (`fromRef`): the label opens it, undoably, and the new slide sits under this one.
+   */
+  add(title = 'New slide', fromRef?: string): Result & { page: Page } {
+    const page = addPage(this.deck, emptyBoard(title), fromRef ? this.deck.current : undefined)
+    let error: string | undefined
+    if (fromRef) {
+      const r = this.store.apply({ kind: 'pagelink', ref: fromRef, page: page.id }, 'person')
+      if (!r.ok) error = r.error ?? 'could not link the label'
+    }
+    this.open(page.id)
+    return { page, ok: !error, ...(error ? { error } : {}) }
+  }
+
+  /** The open slide's title changes undoably; another slide's straight away. */
+  rename(id: string, title: string): Result {
+    const p = pageOf(this.deck, id)
+    const t = title.trim()
+    if (!p || !t) return { ok: false, error: 'nothing to rename' }
+    if (id === this.deck.current) {
+      const r = this.store.apply({ kind: 'title', text: t }, 'person')
+      return r.ok ? { ok: true } : { ok: false, error: r.error ?? 'could not rename' }
+    }
+    if (p.board) p.board = { ...p.board, title: t }
+    else for (const s of p.shots) s.title = t
+    this.emit('changed')
+    return { ok: true }
+  }
+
+  move(id: string, to: number): void {
+    movePage(this.deck, id, to)
+    this.emit('changed')
+  }
+
+  /**
+   * Take a slide out. Labels that opened it are unlinked (on the open board through the Store, so
+   * that can be undone). Removing the open slide opens its nearest neighbour.
+   */
+  remove(id: string): Result {
+    if (!pageOf(this.deck, id)) return { ok: false, error: 'no such slide' }
+    const r = removePage(this.deck, id)
+    if (!r.ok) return { ok: false, error: "that's the only slide with a board" }
+    this.histories.delete(id)
+    if (r.open) {
+      this.switchTo(pageOf(this.deck, r.open)!, false)
+      return { ok: true }
+    }
+    for (const ref of linksTo(this.store.board, id)) this.store.apply({ kind: 'pagelink', ref, page: null }, 'person')
+    this.emit('changed')
+    return { ok: true }
+  }
+
+  /** Re-picture the open slide (for its thumbnail and the exports). */
+  picture(): void {
+    this.current.shots = this.deps.picture(this.store.board, this.deck.current)
+  }
+
+  /** Re-picture the open slide and tell the page, e.g. once the board has gone still. */
+  repicture(): void {
+    this.picture()
+    this.emit('changed')
+  }
+
+  /** Every slide in the deck, with the open one pictured as it is now. */
+  slides(): Slide[] {
+    this.picture()
+    return deckSlides(this.deck)
+  }
+}

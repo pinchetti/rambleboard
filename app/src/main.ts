@@ -1,4 +1,4 @@
-import { emptyBoard, LineStream, Store, upgradeBoard, type History } from './board'
+import { emptyBoard, LineStream, upgradeBoard } from './board'
 import { DEMO_LINES, stressLines } from './demo'
 import { ListView } from './list'
 import { MindMapRenderer } from './render'
@@ -11,12 +11,15 @@ import { exportHtml, exportPng } from './exporter'
 import { Cards } from './cardLife'
 import { penStroke } from './pen'
 import { TEMPLATES, type TemplateKey } from './templates'
-import { deckHtml, slideImage, snapshot } from './slides'
-import { addPage, deckSlides, deckToSave, linksTo, loadDeck, movePage, openPage, pageNumber, pageOf, pageTitle, removePage, type Deck } from './deck'
+import { deckHtml, slideImage } from './slides'
+import { deckSlides, loadDeck, pageNumber, pageOf, pageTitle, type Deck } from './deck'
+import { DeckSession } from './session'
+import { SlideCamera } from './camera'
+import { deckTheme, StyleLibrary, styleFileName } from './styles'
 import { download, esc, stamp } from './exporter'
 import type { Instant } from './commands'
-import type { Actor, Board, Slide } from './types'
-import { BUILT_IN, DEFAULT_THEME, findTheme, fontFaces, themedSvg, themeVars, validTheme, type Theme } from './theme'
+import type { Actor, Board } from './types'
+import { DEFAULT_THEME, fontFaces, forCards, themedSvg, themeVars, type Theme } from './theme'
 
 const SAVE_KEY = 'rambleboard:board'
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
@@ -44,30 +47,37 @@ function loadSavedDeck(): Deck {
   return loadDeck(raw, load())
 }
 const deck = loadSavedDeck()
-/** Undo histories of the slides that aren't open. */
-const histories = new Map<string, History>()
-function saveDeck(): void {
+function keepDeck(d: Deck): void {
   try {
-    localStorage.setItem(DECK_KEY, JSON.stringify(deckToSave(deck)))
+    localStorage.setItem(DECK_KEY, JSON.stringify(d))
   } catch {
     log('could not save the slides: browser storage is full')
   }
 }
 
-const store = new Store(openPage(deck).board!)
-
 // ── styles (slice 11): colours, fonts and brand voice for the whole deck ──
 
 const STYLES_KEY = 'rambleboard:styles'
-/** Styles people imported, kept in this browser for every deck. */
-let imported: Theme[] = (() => {
-  try {
-    return (JSON.parse(localStorage.getItem(STYLES_KEY) ?? '[]') as unknown[]).map(validTheme).filter((t): t is Theme => !!t)
-  } catch {
-    return []
-  }
-})()
-const allStyles = (): Theme[] => [...BUILT_IN.filter((b) => !imported.some((t) => t.name === b.name)), ...imported]
+/** The styles this browser knows; imported ones are kept here for every deck. */
+const styles = new StyleLibrary(
+  {
+    read: () => {
+      try {
+        return JSON.parse(localStorage.getItem(STYLES_KEY) ?? '[]')
+      } catch {
+        return []
+      }
+    },
+    write: (t) => {
+      try {
+        localStorage.setItem(STYLES_KEY, JSON.stringify(t))
+      } catch {
+        log('could not keep the style for next time: browser storage is full')
+      }
+    },
+  },
+  (text) => styleFromGuide(text),
+)
 const theme = (): Theme => deck.theme ?? DEFAULT_THEME
 /** The style as CSS for exports; nothing for the default look (it's already in the stylesheet). */
 const styleCss = (): string => (deck.theme ? themeVars(deck.theme) + fontFaces(deck.theme) : '')
@@ -82,6 +92,12 @@ const canvas = new CanvasRenderer(canvasSvg)
 const cards = new CardLayer($('cards'), canvas)
 const list = new ListView($('list'))
 const listener = new Listener()
+const camera = new SlideCamera(
+  { svg: mapSvg, frame: (dt, now) => map.frame(dt, now), queue: map.queue },
+  { svg: canvasSvg, frame: (dt) => canvas.frame(dt), queue: canvas.queue },
+)
+const session = new DeckSession(deck, { picture: (b, page) => camera.shots(b, page), save: keepDeck })
+const store = session.store
 let view: View = 'map'
 let selected: string | null = null
 
@@ -193,7 +209,7 @@ function runInstant(cmd: Instant): void {
   else if (cmd.kind === 'template') setTemplate(cmd.key)
   else if (cmd.kind === 'slide') newSlide()
   else if (cmd.kind === 'style') {
-    const t = findTheme(allStyles(), cmd.name)
+    const t = styles.find(cmd.name)
     if (t) void setStyle(t)
     else log(`no style called "${cmd.name}" yet: import it from the Style menu`)
   }
@@ -244,109 +260,51 @@ const brain = new Brain(store, {
 
 // ── slides (slice 6) ──────────────────────────────────────────────────
 
-/** Finish running animations and glides, so a slide never catches something half drawn. */
-function settle(): void {
-  // A frame first: it may queue connectors (process arrows) that the flush then finishes.
-  map.frame(250, performance.now() + 1000)
-  map.queue.flush()
-  canvas.queue.flush()
-  map.frame(250, performance.now() + 1000)
-  canvas.frame(0)
-}
-
-/** Pictures of the open slide for the sidebar and the exports: its map, and its drawing if it has one. */
-function shoot(): void {
-  const page = openPage(deck), b = store.board
-  const drawing = b.shapes.length > 0 || b.cards.some((c) => c.status === 'ready')
-  const shots: Slide[] = []
-  if (b.items.length || b.categories.length || !drawing) shots.push({ ...snapshot(mapSvg, 'map', b.title, b), id: page.id, page: page.id })
-  if (drawing) shots.push({ ...snapshot(canvasSvg, 'canvas', `${b.title} · drawing`, b), id: `${page.id}d`, page: page.id })
-  page.shots = shots
-}
-
-/** Re-picture the open slide a moment after the board goes still, for its sidebar thumbnail. */
-let shootTimer = 0
+/** Re-picture the open slide once the board goes still, for its sidebar thumbnail. */
 function shootSoon(): void {
-  window.clearTimeout(shootTimer)
-  shootTimer = window.setTimeout(() => {
-    if (map.queue.length || canvas.queue.length) return shootSoon()
-    settle() // nothing left to draw: this only lands glides and the camera
-    shoot()
-    saveDeck()
-    paintPages()
-  }, 1500)
+  camera.whenStill(() => session.repicture())
 }
 
-/** Open another slide. Its board comes back with its own undo history. */
-function goTo(id: string): void {
-  const target = pageOf(deck, id)
-  if (!target) return
-  if (!target.board) return showPicture(id)
-  showPicture(null)
-  if (id === deck.current) return
-  streaming++
-  settle()
-  shoot()
-  window.clearTimeout(shootTimer)
-  const cur = openPage(deck)
-  cur.board = store.board
-  deck.current = id
-  histories.set(cur.id, store.swap(target.board, histories.get(id)))
-  histories.delete(id)
-  select(null)
-  map.frame(250, performance.now() + 1000) // the camera goes straight to the new board
-  saveDeck()
-  paintPages()
-}
-
-/** A new, empty slide after this one, and open it. From a label: titled with it, and the label opens it. */
-function newSlide(title = 'New slide', fromRef?: string): void {
-  const page = addPage(deck, emptyBoard(title), fromRef ? deck.current : undefined)
-  if (fromRef) {
-    const r = store.apply({ kind: 'pagelink', ref: fromRef, page: page.id }, 'person')
-    if (!r.ok) log(r.error ?? 'could not link the label')
+session.onChange((e) => {
+  if (e === 'opened') {
+    streaming++ // a demo or pasted lines stop at the slide they started on
+    camera.cancel()
+    select(null)
+    map.frame(250, performance.now() + 1000) // the camera goes straight to the new board
   }
-  goTo(page.id)
-  log(`slide ${pageNumber(deck, page.id)}: ${title}`)
+  paintPages()
+})
+
+/** Open a slide: a board in place, or a picture from an older version over it. */
+function goTo(id: string): void {
+  if (session.open(id)) showPicture(null)
+  else if (pageOf(deck, id)) showPicture(id)
+}
+
+/** A new, empty slide after this one, opened. From a label: titled with it, and the label opens it. */
+function newSlide(title = 'New slide', fromRef?: string): void {
+  const r = session.add(title, fromRef)
+  if (r.error) log(r.error)
+  showPicture(null)
+  log(`slide ${pageNumber(deck, r.page.id)}: ${title}`)
 }
 
 function renameSlide(id: string): void {
   const p = pageOf(deck, id)
   if (!p) return
-  if (p.board && id !== deck.current) goTo(id)
+  if (p.board) goTo(id) // renaming the open slide can be undone
   const t = window.prompt('Slide title', pageTitle(p))?.trim()
   if (!t) return
-  if (p.board) {
-    const r = store.apply({ kind: 'title', text: t }, 'person')
-    if (!r.ok) log(r.error ?? 'could not rename')
-  } else {
-    for (const s of p.shots) s.title = t
-    saveDeck()
-    paintPages()
-  }
+  const r = session.rename(id, t)
+  if (!r.ok) log(r.error ?? 'could not rename')
 }
 
 function deleteSlide(id: string): void {
   const p = pageOf(deck, id)
   if (!p) return
   if (!window.confirm(`Delete slide ${pageNumber(deck, id)}, "${pageTitle(p)}"? This can't be undone.`)) return
-  const wasOpen = id === deck.current
-  const r = removePage(deck, id)
-  if (!r.ok) return log("that's the only slide: use More → Clear this slide instead")
-  histories.delete(id)
-  if (r.open) {
-    const next = pageOf(deck, r.open)!
-    streaming++
-    deck.current = next.id
-    store.swap(next.board!, histories.get(next.id))
-    histories.delete(next.id)
-    select(null)
-    map.frame(250, performance.now() + 1000)
-  } else if (!wasOpen) {
-    for (const ref of linksTo(store.board, id)) store.apply({ kind: 'pagelink', ref, page: null }, 'person')
-  }
-  saveDeck()
-  paintPages()
+  if (!session.remove(id).ok) return log("that's the only slide: use More → Clear this slide instead")
+  if (viewing === id) showPicture(null)
 }
 
 // ── the slide sidebar ─────────────────────────────────────────────────
@@ -398,10 +356,9 @@ function paintPages(): void {
       li.ondrop = (e) => {
         e.preventDefault()
         if (!dragging || dragging === p.id) return
-        movePage(deck, dragging, deck.pages.findIndex((x) => x.id === p.id))
+        const from = dragging
         dragging = null
-        saveDeck()
-        paintPages()
+        session.move(from, deck.pages.findIndex((x) => x.id === p.id))
       }
       return li
     }),
@@ -410,12 +367,8 @@ function paintPages(): void {
 }
 
 /** The whole deck, with the open slide pictured as it is now. */
-function slidesNow(): Slide[] {
-  settle()
-  shoot()
-  return deckSlides(deck)
-}
-const deckTitle = () => pageTitle(deck.pages[0])
+const slidesNow = () => session.slides()
+const deckTitle = () => session.title
 
 function presentDeck(at = 0): void {
   const slides = slidesNow()
@@ -468,8 +421,8 @@ store.subscribe((board, reason) => {
   const li = pagesEl.querySelector('li.on .t')
   if (li && li.textContent !== board.title) li.textContent = board.title
 })
-saveDeck()
-if (!openPage(deck).shots.length) shootSoon()
+session.save()
+if (!session.current.shots.length) shootSoon()
 paintPages()
 
 // ── right-click a label: a new slide from it (slice 10) ───────────────
@@ -551,8 +504,8 @@ const styleSel = $<HTMLSelectElement>('style')
 function paintStyleSel(): void {
   const cur = theme().name
   styleSel.replaceChildren(
-    ...allStyles().map((t) => new Option(`Style: ${t.name}`, t.name, false, t.name === cur)),
-    ...(allStyles().some((t) => t.name === cur) ? [] : [new Option(`Style: ${cur}`, cur, false, true)]),
+    ...styles.all().map((t) => new Option(`Style: ${t.name}`, t.name, false, t.name === cur)),
+    ...(styles.all().some((t) => t.name === cur) ? [] : [new Option(`Style: ${cur}`, cur, false, true)]),
     Object.assign(new Option('──────────', ''), { disabled: true }),
     new Option('Import a style…', '@import'),
     new Option('Brand voice…', '@voice'),
@@ -580,24 +533,14 @@ async function fontsOf(t: Theme): Promise<void> {
 }
 
 async function setStyle(t: Theme): Promise<void> {
-  deck.theme = t.name === DEFAULT_THEME.name && !t.voice ? undefined : t
+  session.setTheme(deckTheme(t))
   themeEl.textContent = styleCss()
-  saveDeck()
   paintStyleSel()
   await fontsOf(t)
   redraw()
   shootSoon()
   if (viewing) showPicture(viewing)
-  else paintPages()
   log(`style: ${t.name}`)
-}
-
-function saveStyles(): void {
-  try {
-    localStorage.setItem(STYLES_KEY, JSON.stringify(imported))
-  } catch {
-    log('could not keep the style for next time: browser storage is full')
-  }
 }
 
 styleSel.addEventListener('change', () => {
@@ -611,20 +554,15 @@ styleSel.addEventListener('change', () => {
       t.voice ?? '',
     )
     if (voice === null) return
-    const next = validTheme({ ...t, voice: voice.trim() }) ?? t
-    if (imported.some((x) => x.name === t.name)) {
-      imported = imported.map((x) => (x.name === t.name ? next : x))
-      saveStyles()
-    }
-    void setStyle(next)
+    void setStyle(styles.withVoice(t, voice))
     return
   }
   if (v === '@export') {
     const t = theme()
-    download(`${t.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.style.json`, new Blob([JSON.stringify(t, null, 2)], { type: 'application/json' }))
+    download(styleFileName(t), new Blob([JSON.stringify(t, null, 2)], { type: 'application/json' }))
     return
   }
-  const t = allStyles().find((x) => x.name === v)
+  const t = styles.byName(v)
   if (t) void setStyle(t)
 })
 
@@ -633,26 +571,12 @@ $<HTMLInputElement>('style-file').addEventListener('change', async (e) => {
   const f = input.files?.[0]
   input.value = ''
   if (!f) return
-  const text = await f.text()
-  let t: Theme | null = null
-  if (/\.json$/i.test(f.name)) {
-    try {
-      t = validTheme(JSON.parse(text))
-    } catch {
-      /* reported below */
-    }
-    if (!t) return log(`${f.name} is not a Rambleboard style file`)
-  } else {
-    log(`reading ${f.name} for colours, fonts and voice…`)
-    try {
-      t = validTheme(await styleFromGuide(text))
-    } catch (err) {
-      return log(`could not read the style guide: ${(err as Error).message}`)
-    }
-    if (!t) return log('the style guide gave no usable style')
+  let t: Theme
+  try {
+    t = await styles.import(f.name, await f.text(), log)
+  } catch (err) {
+    return log((err as Error).message)
   }
-  imported = [...imported.filter((x) => x.name !== t!.name), t]
-  saveStyles()
   await setStyle(t)
 })
 paintStyleSel()
@@ -660,14 +584,7 @@ if (deck.theme?.fontFiles?.length) void fontsOf(deck.theme).then(redraw)
 
 // ── cards ─────────────────────────────────────────────────────────────
 
-/** The style, told to the card model so cards match the board. */
-function cardStyle(): string {
-  const t = deck.theme
-  if (!t) return ''
-  const c = t.colors
-  return `Colours: background ${c.card}, page ${c.paper}, text ${c.ink}, headings ${c.heading}, accent ${c.accent}. Fonts (CSS): headings ${t.fonts.headings}; text ${t.fonts.labels}.${t.voice ? ` Voice: ${t.voice}` : ''}`
-}
-const cardLife = new Cards(store, (prompt) => makeCard(prompt, cardStyle()), () => setView('canvas'))
+const cardLife = new Cards(store, (prompt) => makeCard(prompt, forCards(deck.theme)), () => setView('canvas'))
 function requestCard(prompt: string): void {
   void cardLife.request(prompt)
 }
@@ -969,4 +886,4 @@ function loop(now: number): void {
 requestAnimationFrame(loop)
 
 // Handy for testing from the console.
-;(window as unknown as { rb: unknown }).rb = { store, map, canvas, list, brain, listener, stream, setView, runLine, deck, goTo, newSlide, setStyle, allStyles, deckHtml: () => deckHtml(deckTitle(), slidesNow()), pptx: async () => { const m = await import('./pptx'); return m.pptxDeck(deckTitle(), slidesNow(), m.browserRasterize) } }
+;(window as unknown as { rb: unknown }).rb = { store, session, camera, styles, map, canvas, list, brain, listener, stream, setView, runLine, deck, goTo, newSlide, setStyle, allStyles: () => styles.all(), deckHtml: () => deckHtml(deckTitle(), slidesNow(), deck.theme), pptx: async () => { const m = await import('./pptx'); return m.pptxDeck(deckTitle(), slidesNow(), m.browserRasterize, theme()) } }

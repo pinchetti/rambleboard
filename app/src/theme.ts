@@ -134,3 +134,10 @@ export function pptColor(hex: string): string {
 
 /** The first family in a font stack, for programs that take one name. */
 export const firstFont = (stack: string) => stack.split(',')[0].replace(/['"]/g, '').trim()
+
+/** The style in words, for the card model, so cards match the board. Nothing for the default look. */
+export function forCards(t: Theme | undefined): string {
+  if (!t) return ''
+  const c = t.colors
+  return `Colours: background ${c.card}, page ${c.paper}, text ${c.ink}, headings ${c.heading}, accent ${c.accent}. Fonts (CSS): headings ${t.fonts.headings}; text ${t.fonts.labels}.${t.voice ? ` Voice: ${t.voice}` : ''}`
+}
