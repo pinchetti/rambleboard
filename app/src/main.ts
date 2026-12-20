@@ -1,4 +1,4 @@
-import { emptyBoard, labelOf, upgradeBoard, type Label } from './board'
+import { emptyBoard, labelOf, type Label } from './board'
 import { DEMO_LINES, stressLines } from './demo'
 import { ListView } from './list'
 import { MindMapRenderer } from './render'
@@ -12,7 +12,8 @@ import { Cards } from './cardLife'
 import { penStroke } from './pen'
 import { TEMPLATES, type TemplateKey } from './templates'
 import { deckHtml, slideImage } from './slides'
-import { loadDeck, pageNumber, pageOf, pageTitle, type Deck } from './deck'
+import { pageNumber, pageOf, pageTitle } from './deck'
+import { browserKeeper, DECK_FILE, deckFile, deckFileName, readDeckFile, SavedDeck } from './saved'
 import { TypedLines } from './typed'
 import { DeckSession } from './session'
 import { SlideCamera } from './camera'
@@ -22,63 +23,17 @@ import type { Instant } from './commands'
 import type { Actor, Board } from './types'
 import { DEFAULT_THEME, fontFaces, forCards, themedSvg, themeVars, type Theme } from './theme'
 
-const SAVE_KEY = 'rambleboard:board'
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 
-function load(): Board {
-  try {
-    const raw = localStorage.getItem(SAVE_KEY)
-    if (raw) return upgradeBoard(JSON.parse(raw))
-  } catch {
-    /* fall through to an empty board */
-  }
-  return emptyBoard()
-}
-
-// Every slide is its own board (slice 10). The open one's board is saved on every change; the
+// Every slide is its own board (slice 10). The open one's board is kept on every change; the
 // rest of the deck when it changes shape (a slide added, opened, moved, removed or re-pictured).
-const DECK_KEY = 'rambleboard:deck'
-function loadSavedDeck(): Deck {
-  let raw: unknown = null
-  try {
-    raw = JSON.parse(localStorage.getItem(DECK_KEY) ?? 'null')
-  } catch {
-    /* start a deck from the saved board */
-  }
-  return loadDeck(raw, load())
-}
-const deck = loadSavedDeck()
-function keepDeck(d: Deck): void {
-  try {
-    localStorage.setItem(DECK_KEY, JSON.stringify(d))
-  } catch {
-    log('could not save the slides: browser storage is full')
-  }
-}
+const saved = new SavedDeck(browserKeeper(), (what) => log(`could not save ${what}: browser storage is full`))
+const deck = saved.open()
 
 // ── styles (slice 11): colours, fonts and brand voice for the whole deck ──
 
-const STYLES_KEY = 'rambleboard:styles'
 /** The styles this browser knows; imported ones are kept here for every deck. */
-const styles = new StyleLibrary(
-  {
-    read: () => {
-      try {
-        return JSON.parse(localStorage.getItem(STYLES_KEY) ?? '[]')
-      } catch {
-        return []
-      }
-    },
-    write: (t) => {
-      try {
-        localStorage.setItem(STYLES_KEY, JSON.stringify(t))
-      } catch {
-        log('could not keep the style for next time: browser storage is full')
-      }
-    },
-  },
-  (text) => styleFromGuide(text),
-)
+const styles = new StyleLibrary(saved.styles, (text) => styleFromGuide(text))
 const theme = (): Theme => deck.theme ?? DEFAULT_THEME
 /** The style as CSS for exports; nothing for the default look (it's already in the stylesheet). */
 const styleCss = (): string => (deck.theme ? themeVars(deck.theme) + fontFaces(deck.theme) : '')
@@ -97,7 +52,7 @@ const camera = new SlideCamera(
   { svg: mapSvg, frame: (dt, now) => map.frame(dt, now), queue: map.queue },
   { svg: canvasSvg, frame: (dt) => canvas.frame(dt), queue: canvas.queue },
 )
-const session = new DeckSession(deck, { picture: (b, page) => camera.shots(b, page), save: keepDeck })
+const session = new DeckSession(deck, { picture: (b, page) => camera.shots(b, page), save: (d) => saved.keepDeck(d) })
 const store = session.store
 let view: View = 'map'
 let selected: string | null = null
@@ -157,11 +112,7 @@ store.subscribe((board, reason) => {
   canvas.render(board, instant)
   cards.render(board)
   if (view === 'list') list.render(board, selected)
-  try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(board))
-  } catch {
-    /* storage full or blocked: the board still works */
-  }
+  saved.keepBoard(board)
 })
 map.render(store.board, true)
 canvas.render(store.board, true)
@@ -174,11 +125,7 @@ function freshBoard(): Board {
 
 function setView(v: View): void {
   view = v
-  try {
-    localStorage.setItem(SAVE_KEY + ':view', v)
-  } catch {
-    /* ignore */
-  }
+  saved.view = v
   $('list').hidden = v !== 'list'
   // Opacity, not display: text must stay measurable in hidden views.
   mapSvg.classList.toggle('off', v !== 'map')
@@ -189,10 +136,7 @@ function setView(v: View): void {
   if (v === 'canvas') cards.position()
 }
 
-{
-  const saved = localStorage.getItem(SAVE_KEY + ':view')
-  if (saved === 'list' || saved === 'canvas') setView(saved)
-}
+if (saved.view !== 'map') setView(saved.view)
 
 // ── the brain: speech → commands, cards and model calls ───────────────
 
@@ -376,16 +320,12 @@ $('slide').addEventListener('click', () => newSlide())
 $('page-new').addEventListener('click', () => newSlide())
 $('slides').addEventListener('click', () => {
   pagesEl.hidden = !pagesEl.hidden
-  try {
-    localStorage.setItem(SAVE_KEY + ':sidebar', pagesEl.hidden ? 'off' : 'on')
-  } catch {
-    /* ignore */
-  }
+  saved.sidebar = !pagesEl.hidden
   paintPages()
   map.resize()
   cards.position()
 })
-if (localStorage.getItem(SAVE_KEY + ':sidebar') === 'off') pagesEl.hidden = true
+if (!saved.sidebar) pagesEl.hidden = true
 $('present').addEventListener('click', () => presentDeck(session.shownIndex()))
 $('export-deck').addEventListener('click', () => {
   download(`rambleboard-deck-${stamp()}.html`, new Blob([deckHtml(deckTitle(), slidesNow(), deck.theme)], { type: 'text/html' }))
@@ -405,6 +345,29 @@ $('export-pptx').addEventListener('click', async () => {
   } finally {
     btn.disabled = false
   }
+})
+$('save-deck').addEventListener('click', () => {
+  download(deckFileName(deckTitle()), new Blob([deckFile(deck, store.board)], { type: 'application/json' }))
+  log(`deck saved as a ${DECK_FILE} file`)
+})
+$('open-deck').addEventListener('click', () => $('deck-file').click())
+$('deck-file').addEventListener('change', async () => {
+  const input = $<HTMLInputElement>('deck-file')
+  const f = input.files?.[0]
+  input.value = ''
+  if (!f) return
+  let opened
+  try {
+    opened = readDeckFile(await f.text())
+  } catch (e) {
+    log(e instanceof Error ? e.message : String(e))
+    return
+  }
+  const n = opened.pages.length
+  const ask = `Open “${pageTitle(opened.pages[0])}” (${n} slide${n === 1 ? '' : 's'})?\n\nIt replaces the deck in this browser. Save this one first if you want to keep it.`
+  if (!confirm(ask)) return
+  typed.stop()
+  if (saved.replace(opened)) location.reload()
 })
 store.subscribe((board, reason) => {
   templateSel.value = board.template
