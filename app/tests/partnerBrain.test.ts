@@ -191,3 +191,29 @@ describe('proactive suggestions (REQ-017)', () => {
     expect(partner.calls).toHaveLength(2)
   })
 })
+
+describe('the partner / scribe toggle', () => {
+  it('routes "Board, …" by the mode at the moment it is heard', () => {
+    const { clock, scribe, partner, say, state } = setup()
+    state.on = false // scribe mode
+    say('Board, group those under admin')
+    clock.advance(0)
+    expect(scribe.calls.map((c) => c.req.mode)).toEqual(['directed'])
+    scribe.calls[0].answer('')
+    return settle().then(() => {
+      state.on = true // partner mode
+      say('Board, compare slide 1 and slide 2')
+      clock.advance(0)
+      expect(partner.calls).toHaveLength(1)
+      expect(scribe.calls).toHaveLength(1)
+    })
+  })
+
+  it('in scribe mode the partner never looks on its own', () => {
+    const { clock, partner, say, state } = setup()
+    state.on = false
+    for (const t of ['one point here', 'another point there', 'and a third point']) say(t)
+    clock.advance(PAUSE_MS + PARTNER_GAP_MS)
+    expect(partner.calls).toHaveLength(0)
+  })
+})

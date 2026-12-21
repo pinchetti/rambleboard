@@ -164,6 +164,8 @@ function runInstant(cmd: Instant): void {
     const t = chips.accept()
     if (t) brain.accept(t)
     else log('no suggestion to accept')
+  } else if (cmd.kind === 'mode') {
+    setMode(cmd.mode)
   } else if (cmd.kind === 'no') {
     if (!chips.dismiss()) log('no suggestion to dismiss')
   } else if (cmd.kind === 'style') {
@@ -227,13 +229,36 @@ function paintChips(): void {
 chips.onChange = paintChips
 /** Set from /api/health: the service has a partner model switched on. */
 let partnerOn = false
+/** Who answers "Board, …": the thinking partner or the scribe. Kept in this browser. */
+type BoardMode = 'partner' | 'scribe'
+let boardMode: BoardMode = localStorage.getItem('rb-board-mode') === 'scribe' ? 'scribe' : 'partner'
+const modeSel = $<HTMLSelectElement>('board-mode')
+function paintMode(): void {
+  modeSel.value = partnerOn ? boardMode : 'scribe'
+  ;(modeSel.querySelector('option[value="partner"]') as HTMLOptionElement).disabled = !partnerOn
+  modeSel.title = partnerOn ? '' : 'The service has no thinking partner (older version, offline, or RB_PARTNER=off)'
+  document.body.classList.toggle('scribe-mode', !partnerOn || boardMode === 'scribe')
+}
+function setMode(m: BoardMode): void {
+  if (m === 'partner' && !partnerOn) {
+    log('no thinking partner on this service: "Board, …" goes to the scribe')
+    return paintMode()
+  }
+  boardMode = m
+  localStorage.setItem('rb-board-mode', m)
+  if (m === 'scribe') chips.clear()
+  paintMode()
+  log(m === 'partner' ? 'partner mode: "Board, …" thinks with you' : 'scribe mode: "Board, …" just takes notes')
+}
+modeSel.addEventListener('change', () => setMode(modeSel.value as BoardMode))
+paintMode()
 const proactiveBox = $<HTMLInputElement>('proactive')
 proactiveBox.checked = localStorage.getItem('rb-proactive') !== 'off'
 proactiveBox.addEventListener('change', () => localStorage.setItem('rb-proactive', proactiveBox.checked ? 'on' : 'off'))
 
 const brain = new Brain(store, {
   partner: {
-    on: () => partnerOn,
+    on: () => partnerOn && boardMode === 'partner',
     proactive: () => proactiveBox.checked,
     chips: () => chips.list.length,
     deck: () => deckText(deck, store.board),
@@ -783,10 +808,13 @@ async function poll(): Promise<void> {
     statusState.stt = 'service not running'
     statusState.model = 'offline (type to add)'
     partnerOn = false
+    paintMode()
   } else {
     statusState.stt = h.stt.ready ? `ready (${h.stt.model})` : h.stt.error ? `error: ${h.stt.error}` : 'loading…'
     statusState.model = `${h.model.provider} ${h.model.board}${h.model.partner ? ` + partner ${h.model.partner}` : ''}`
+    if (h.model.partner && boardMode === 'scribe') statusState.model += ' (scribe mode)'
     partnerOn = !!h.model.partner
+    paintMode()
   }
   const u = await usage()
   statusState.cost = u && u.calls ? ` · ${u.calls} calls${u.cost_per_hour != null ? `, $${u.cost.toFixed(4)} so far` : ''}` : ''

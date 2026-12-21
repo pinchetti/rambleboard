@@ -319,3 +319,16 @@ describe('saying yes and no', () => {
     expect(isYes('yes the newsletter is a problem')).toBe(false)
   })
 })
+
+describe('switching between partner and scribe', () => {
+  it('"Board, scribe mode" and "Board, partner mode" are instant', () => {
+    for (const s of ['Board, scribe mode', 'Board, switch to scribe', 'Board, just take notes', 'board scribe mode.'])
+      expect(classify(s), s).toEqual({ kind: 'instant', cmd: { kind: 'mode', mode: 'scribe' } })
+    for (const s of ['Board, partner mode', 'Board, switch to partner', 'Board, thinking partner', 'Board, think with me'])
+      expect(classify(s), s).toEqual({ kind: 'instant', cmd: { kind: 'mode', mode: 'partner' } })
+  })
+
+  it('"scribe" said as content is not a command', () => {
+    expect(classify('the scribe mode in our app is confusing').kind).toBe('content')
+  })
+})

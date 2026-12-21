@@ -45,7 +45,7 @@ cd app && npm run dev                          # the board, http://127.0.0.1:518
 - [ ] On slide 1, ramble six or so ideas (room mode or `> ` lines). **+ Slide**, then say or type `> Board, compare the ideas on slide 1: common themes and differences`. Within about 10 s, headings and italic ✦ insights write themselves in. `Z` takes them out one by one.
 - [ ] Ramble a few points for and against something, then stop talking for 5 s. A chip appears at the top ("Looks like pros and cons. Restructure?"). Nothing on the board moves. **Yes** restructures it; × dismisses it.
 - [ ] "Board, put the X ideas on their own slide": a new slide opens with copies. `Z` until the slide goes and you're back.
-- [ ] Decide for the session: in the room, someone saying "yes" never accepts a chip (only "Board, yes" does). If chips would distract the group, untick *More → Partner suggests on pauses*. If "Board, …" answers feel slow for simple commands, restart the service with `RB_PARTNER=off` to give them back to the fast model.
+- [ ] Decide for the session: in the room, someone saying "yes" never accepts a chip (only "Board, yes" does). If chips would distract the group, untick *More → Partner suggests on pauses*. Pick the **Board** mode for each part: *Scribe* for intake (fast, records only), *Partner* when you want analysis. Try "Board, scribe mode" and "Board, partner mode" out loud.
 
 **Cards**
 - [ ] Say "Board, show me how a context window fills up" (or **Card…**). A placeholder appears at once; the card arrives in 10–40 seconds.

@@ -14,6 +14,8 @@ export type Instant =
   /** Accept / dismiss the newest suggestion chip (slice 12). */
   | { kind: 'yes' }
   | { kind: 'no' }
+  /** Who answers "Board, …": the thinking partner or the fast scribe (slice 12). */
+  | { kind: 'mode'; mode: 'partner' | 'scribe' }
 
 export type Heard =
   | { kind: 'instant'; cmd: Instant }
@@ -42,6 +44,9 @@ export function isYes(raw: string): boolean {
 
 function instant(raw: string): Instant | null {
   const t = raw.toLowerCase().replace(/[.!?,]+$/g, '').replace(/^please\s+/, '').trim()
+  const w = bareWords(t)
+  if (/^(?:(?:switch to|use|go to)(?: the)? )?(?:scribe(?: mode)?|note ?taker(?: mode)?)$|^just take notes$/.test(w)) return { kind: 'mode', mode: 'scribe' }
+  if (/^(?:(?:switch to|use|go to)(?: the)? )?(?:(?:thinking )?partner(?: mode)?)$|^think with me$/.test(w)) return { kind: 'mode', mode: 'partner' }
   if (YES.test(bareWords(t))) return { kind: 'yes' }
   if (NO.test(bareWords(t))) return { kind: 'no' }
   if (/^(undo|undo that|go back)$/.test(t)) return { kind: 'undo' }

@@ -62,6 +62,7 @@ On 22 Dec Rambleboard was tried for a strategy session. It took dictation well, 
 | REQ-019 | event-driven | When a slide is opened, the system shall clear the chips. |
 | REQ-020 | ubiquitous | The partner request shall carry no tools; the model's only outputs are op lines and, through `card`, sandboxed HTML. |
 | REQ-021 | unwanted | If the partner is off (`RB_PARTNER=off`, or the service reports no partner), then "Board, …" instructions shall go to the scribe's directed mode as before. |
+| REQ-023 | event-driven | When a person picks Partner or Scribe in the toolbar's Board menu, or says "Board, partner mode" / "Board, scribe mode", the system shall send later "Board, …" instructions to that model, stop proactive looks in scribe mode, and keep the choice in the browser. |
 | REQ-022 | ubiquitous | The partner's usage shall be logged with the scribe's (kind `partner`) and counted in the cost per hour. |
 
 ## 6. Contract
@@ -117,7 +118,7 @@ Brain ── room/presenter/shapes ──► /api/ops (scribe, Haiku)  ──►
 
 ## 11. Definition of Done
 
-- [x] REQ-001…022 covered by tests (`npm test` in `app/`, `pytest server/tests`), all green.
+- [x] REQ-001…023 covered by tests (`npm test` in `app/`, `pytest server/tests`), all green.
 - [x] README, `docs/spec.md` (slice 12), `CONTEXT.md` and `docs/dry-run.md` updated.
 - [ ] Manual: ramble a list on slide 1; on slide 2 "Board, compare the ideas on slide 1: common themes and differences" gives real themes; rambling pros and cons brings up a chip.
 - [ ] `docs/dry-run.md` still passes.

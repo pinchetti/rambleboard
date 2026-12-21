@@ -27,6 +27,7 @@ Spec: [partner.spec.md](partner.spec.md). App tests run with `npm test` in `app/
 | REQ-020 | No tools | unit | server/tests/test_partner.py | test_partner_call_uses_partner_model_no_tools_and_streams | green |
 | REQ-021 | Partner off → scribe directed | unit | app/tests/partnerBrain.test.ts, server/tests/test_partner.py | with the partner off…; test_partner_can_be_switched_off | green |
 | REQ-022 | Usage logged as partner | unit | server/tests/test_partner.py | test_partner_usage_is_logged_as_partner | green |
+| REQ-023 | Partner / scribe toggle | unit | app/tests/partner.test.ts, app/tests/partnerBrain.test.ts | "Board, scribe mode" and "Board, partner mode" are instant; routes "Board, …" by the mode; in scribe mode the partner never looks | green |
 | DOD-3 | Manual compare + chip check | manual | docs/dry-run.md §4 "Thinking partner" | — | see report |
 | DOD-4 | Dry run still passes | manual | docs/dry-run.md | — | see report |
 
