@@ -55,6 +55,14 @@ main { position: relative; min-height: 0; }
 .node.item .shape { fill: #ffffff00; transition: fill 0.6s; }
 .node.item.fresh .shape { fill: var(--fresh); }
 .node.item.synth .label { font-style: italic; fill: var(--heading); }
+/* Headings as post-it notes (slice 13): pale paper, a shadow, a curled corner; dark text on every style. */
+.node.cat.note .postit { stroke: none; filter: drop-shadow(1px 3px 2.5px #0000004d); }
+.node.cat.note .curl { stroke: none; filter: brightness(0.84) drop-shadow(-1px -1px 1.5px #00000033); }
+.node.cat.note .shape { stroke: transparent; }
+.node.cat.note.selected .shape { stroke: var(--accent); }
+.node.cat.note .label { fill: #2b2a26; }
+.label.item.iconic { font-size: 26px; }
+#board .via { fill: var(--cat); stroke: none; }
 .node.selected .shape { stroke: var(--accent); stroke-width: 3; }
 .node.leaving, .conn.leaving { opacity: 0 !important; transition: opacity 0.3s; }
 

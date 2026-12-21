@@ -6,7 +6,7 @@ import { sandboxed } from './cards'
 import { esc, standaloneSvg } from './exporter'
 import type { Board, NewSlide, Slide } from './types'
 import { deckPlayer } from './deckPlayer'
-import { fontFaces, themedSvg, themeVars, type Theme } from './theme'
+import { DEFAULT_THEME, backdropCss, fontFaces, themedSvg, themeVars, type Theme } from './theme'
 
 /** Slides are stored this wide; the height follows the view's shape. */
 export const SLIDE_W = 1600
@@ -82,7 +82,7 @@ export function deckHtml(title: string, slides: Slide[], theme?: Theme): string 
 <title>${esc(title)}</title>
 <style>
 :root{--paper:#f5f0e6;--card:#fffdf8;--ink:#1f2a2e;--muted:#6b7370;--cat:#23805a;--head:'Segoe Print','Bradley Hand',cursive;--ui:'Segoe UI',system-ui,sans-serif}
-${theme ? themeVars(theme) + fontFaces(theme) : ''}
+${theme ? themeVars(theme) + fontFaces(theme) : ''}${backdropCss(theme ?? DEFAULT_THEME)}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--paper);color:var(--ink);font-family:var(--ui)}
 .slide{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;padding:2.5vh 3vw;gap:1.5vh}

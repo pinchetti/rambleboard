@@ -10,7 +10,7 @@ import { cardFile, cardLibrary, health, makeCard, styleFromGuide, usage } from '
 import { exportHtml, exportPng } from './exporter'
 import { Cards } from './cardLife'
 import { penStroke } from './pen'
-import { setSketch } from './rough'
+import { linesFor, setLines } from './rough'
 import { LOCAL_STYLES } from './localStyles'
 import { TEMPLATES, type TemplateKey } from './templates'
 import { deckHtml, slideImage } from './slides'
@@ -23,7 +23,7 @@ import { deckTheme, StyleLibrary, styleFileName } from './styles'
 import { download, esc, stamp } from './exporter'
 import type { Instant } from './commands'
 import type { Actor, Board } from './types'
-import { DEFAULT_THEME, fontFaces, forCards, themedSvg, themeVars, type Theme } from './theme'
+import { DEFAULT_THEME, backdropCss, fontFaces, forCards, themedSvg, themeVars, type Theme } from './theme'
 import { Chips } from './chips'
 import { PartnerStream } from './partner'
 import { deckText } from './deckText'
@@ -42,16 +42,20 @@ const deck = saved.open()
 const styles = new StyleLibrary(saved.styles, (text) => styleFromGuide(text), LOCAL_STYLES)
 const theme = (): Theme => deck.theme ?? DEFAULT_THEME
 /** The style as CSS for exports; nothing for the default look (it's already in the stylesheet). */
-const styleCss = (): string => (deck.theme ? themeVars(deck.theme) + fontFaces(deck.theme) : '')
+const styleCss = (): string => (deck.theme ? themeVars(deck.theme) + fontFaces(deck.theme) : '') + backdropCss(theme())
 const themeEl = document.createElement('style')
 themeEl.id = 'rb-theme'
 document.head.append(themeEl)
 themeEl.textContent = styleCss()
-setSketch(!!deck.theme?.look?.sketch)
+setLines(linesFor(deck.theme?.look))
 const mapSvg = $<HTMLElement>('board') as unknown as SVGSVGElement
 const canvasSvg = $<HTMLElement>('canvas') as unknown as SVGSVGElement
 const map = new MindMapRenderer(mapSvg)
 const canvas = new CanvasRenderer(canvasSvg)
+/** Words as icons (slice 13): this browser's choice, set before the first board is drawn. */
+let iconsOn = localStorage.getItem('rb-icons') === 'on'
+map.setIcons(iconsOn)
+canvas.setIcons(iconsOn)
 const cards = new CardLayer($('cards'), canvas)
 const list = new ListView($('list'))
 const listener = new Listener()
@@ -166,6 +170,8 @@ function runInstant(cmd: Instant): void {
     else log('no suggestion to accept')
   } else if (cmd.kind === 'mode') {
     setMode(cmd.mode)
+  } else if (cmd.kind === 'icons') {
+    setIcons(cmd.on)
   } else if (cmd.kind === 'no') {
     if (!chips.dismiss()) log('no suggestion to dismiss')
   } else if (cmd.kind === 'style') {
@@ -511,6 +517,23 @@ window.addEventListener('pointerdown', (e) => {
 })
 window.addEventListener('blur', closeMenu)
 
+// ── the Icons switch (slice 13) ───────────────────────────────────────
+
+const iconsBtn = $<HTMLButtonElement>('icons')
+function setIcons(on: boolean): void {
+  iconsOn = on
+  localStorage.setItem('rb-icons', on ? 'on' : 'off')
+  map.setIcons(on)
+  canvas.setIcons(on)
+  iconsBtn.classList.toggle('on', on)
+  iconsBtn.setAttribute('aria-pressed', String(on))
+  redraw()
+  shootSoon()
+}
+iconsBtn.addEventListener('click', () => setIcons(!iconsOn))
+iconsBtn.classList.toggle('on', iconsOn)
+iconsBtn.setAttribute('aria-pressed', String(iconsOn))
+
 // ── the Style menu ────────────────────────────────────────────────────
 
 const styleSel = $<HTMLSelectElement>('style')
@@ -547,7 +570,7 @@ async function fontsOf(t: Theme): Promise<void> {
 
 async function setStyle(t: Theme): Promise<void> {
   session.setTheme(deckTheme(t))
-  setSketch(!!t.look?.sketch)
+  setLines(linesFor(t.look))
   themeEl.textContent = styleCss()
   paintStyleSel()
   await fontsOf(t)

@@ -48,10 +48,21 @@ export interface Look {
   ruled?: boolean
   /** A leather cover round the page: the bars above and below. */
   leather?: boolean
+  /** A computer screen: exact outlines, lines routed like circuit traces, headings as frames (slice 13). */
+  circuit?: boolean
+  /** The background pattern (slice 13). Unset: blobs, or nothing on a ruled page. */
+  pattern?: Pattern
 }
 
-const LOOKS = ['glow', 'sketch', 'bold', 'ruled', 'leather'] as const
+export type Pattern = 'blobs' | 'facets' | 'chalk' | 'skyline' | 'none'
+const PATTERNS: Pattern[] = ['blobs', 'facets', 'chalk', 'skyline', 'none']
 
+const LOOKS = ['glow', 'sketch', 'bold', 'ruled', 'leather', 'circuit'] as const
+
+import { PIXEL_FAMILY, PIXEL_FONT } from './pixelFont'
+import { rng } from './rough'
+
+const PIXEL = `'${PIXEL_FAMILY}', 'Consolas', 'Lucida Console', monospace`
 const HAND = "'Segoe Print', 'Bradley Hand', 'Caveat', 'Comic Sans MS', cursive"
 const UI = "'Segoe UI', system-ui, sans-serif"
 
@@ -67,21 +78,20 @@ export const BUILT_IN: Theme[] = [
     name: 'Clean',
     colors: { paper: '#f4f6f8', card: '#ffffff', ink: '#17212b', muted: '#5f6b76', heading: '#1d4e89', accent: '#e0a100', tick: '#2a8f5c', fresh: '#fff2c2' },
     fonts: { labels: UI, headings: "'Segoe UI Semibold', 'Segoe UI', system-ui, sans-serif", ui: UI },
+    look: { pattern: 'facets' },
   },
   {
     name: 'Chalkboard',
     colors: { paper: '#22342c', card: '#2b4137', ink: '#f2efe2', muted: '#b9c4bb', heading: '#ffd479', accent: '#ff9f80', tick: '#9be3a8', fresh: '#4a6152' },
     fonts: { labels: HAND, headings: HAND, ui: UI },
+    look: { pattern: 'chalk' },
   },
   {
     name: 'Cyberpunk',
-    colors: { paper: '#07070d', card: '#0d0d1a', ink: '#d9f7ff', muted: '#7d86b3', heading: '#ff2bd6', accent: '#00f0ff', tick: '#39ff14', fresh: '#2a1550' },
-    fonts: {
-      labels: "'Bahnschrift', 'Consolas', 'Segoe UI', sans-serif",
-      headings: "'Bahnschrift SemiBold', 'Bahnschrift', 'Consolas', 'Segoe UI', sans-serif",
-      ui: "'Bahnschrift', 'Segoe UI', sans-serif",
-    },
-    look: { glow: true },
+    colors: { paper: '#0a0e22', card: '#0e1330', ink: '#d9f7ff', muted: '#7d86b3', heading: '#ff2bd6', accent: '#00f0ff', tick: '#39ff14', fresh: '#2a1550' },
+    fonts: { labels: PIXEL, headings: PIXEL, ui: "'Bahnschrift', 'Segoe UI', sans-serif" },
+    fontFiles: [{ family: PIXEL_FAMILY, src: PIXEL_FONT }],
+    look: { glow: true, circuit: true, pattern: 'skyline' },
   },
   {
     name: 'Leather notebook',
@@ -130,6 +140,7 @@ export function validTheme(raw: unknown): Theme | null {
   const raw2 = (r.look ?? {}) as Record<string, unknown>
   const look: Look = {}
   for (const k of LOOKS) if (raw2[k] === true) look[k] = true
+  if (PATTERNS.includes(raw2.pattern as Pattern)) look.pattern = raw2.pattern as Pattern
   return { name, colors, fonts, ...(fontFiles.length ? { fontFiles } : {}), ...(voice ? { voice } : {}), ...(Object.keys(look).length ? { look } : {}) }
 }
 
@@ -157,11 +168,133 @@ function lookCss(l: Look | undefined): string {
     css +=
       `main,.frame{background-image:linear-gradient(90deg,transparent 46px,#c2413566 46px,#c2413566 48px,transparent 48px),` +
       `repeating-linear-gradient(180deg,transparent 0,transparent 31px,#5b7fb033 31px,#5b7fb033 32px)}`
+  if (l.circuit)
+    css +=
+      // Pads at both ends of a trace, square ends, thin exact outlines; the pixel font runs wide, so a size down.
+      `.conn{marker-start:url(#rb-via);marker-end:url(#rb-via);stroke-linecap:square}` +
+      `.conn,.flow,.shape,#canvas .arrow{stroke-linejoin:miter}` +
+      `.shape{stroke-width:1.6}.node.cat .shape{fill:color-mix(in srgb,var(--cat) 16%,transparent);stroke-width:2}` +
+      `.node.root .shape{fill:color-mix(in srgb,var(--accent) 10%,transparent)}` +
+      `.label.item{font-size:15px}.label.cat{font-size:16px;text-transform:uppercase;letter-spacing:1px;fill:color-mix(in srgb,var(--cat) 35%,#fff)}.label.root{font-size:21px;text-transform:uppercase;letter-spacing:2px}` +
+      // Headings and items glow less here: pixel letters blur under a wide glow.
+      `.label.cat{filter:drop-shadow(0 0 2px var(--cat))}.label{filter:drop-shadow(0 0 1.5px var(--accent))}` +
+      `#canvas .canvas-bg{fill:color-mix(in srgb,var(--card) 72%,transparent)}#list li,#list h2,#list h1{letter-spacing:.5px}`
   if (l.leather)
     css +=
       `header.bar,#input{background:radial-gradient(ellipse at 30% 20%,#7a4a2c,#4e2c18 70%,#3d2212);color:#f1e2c4;border-color:#2b170b}` +
       `header.bar .opt,header.bar .brand{color:#f1e2c4}#status{color:#d9c39c}header.bar{box-shadow:inset 0 -3px 0 #2b170b66}`
   return css
+}
+
+// ── background patterns (slice 13) ───────────────────────────────────
+
+const hex2 = (n: number) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0')
+const chans = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
+/** Paper moved towards the ink by k, at most 10 a channel, so labels keep their contrast. */
+function shade(paper: string, ink: string, k: number): string {
+  const p = chans(paper), q = chans(ink)
+  return '#' + p.map((v, i) => hex2(v + Math.max(-10, Math.min(10, (q[i] - v) * k)))).join('')
+}
+/** Paper darkened by up to `by` a channel (the skyline is darker than the sky). */
+const darker = (paper: string, by: number) => '#' + chans(paper).map((v) => hex2(v - by)).join('')
+const n1 = (v: number) => v.toFixed(1)
+
+/** A soft closed blob round (cx, cy). */
+function blob(r: () => number, cx: number, cy: number, rad: number): string {
+  const n = 7
+  const p = Array.from({ length: n }, (_, i) => {
+    const a = (Math.PI * 2 * i) / n + r() * 0.4
+    const k = rad * (0.7 + r() * 0.5)
+    return [cx + Math.cos(a) * k, cy + Math.sin(a) * k * 0.8]
+  })
+  // Closed Catmull-Rom through the points, as cubic curves.
+  let d = `M${n1(p[0][0])} ${n1(p[0][1])}`
+  for (let i = 0; i < n; i++) {
+    const [a, b, c, e] = [p[(i - 1 + n) % n], p[i], p[(i + 1) % n], p[(i + 2) % n]]
+    d += `C${n1(b[0] + (c[0] - a[0]) / 6)} ${n1(b[1] + (c[1] - a[1]) / 6)} ${n1(c[0] - (e[0] - b[0]) / 6)} ${n1(c[1] - (e[1] - b[1]) / 6)} ${n1(c[0])} ${n1(c[1])}`
+  }
+  return d + 'Z'
+}
+
+/** Draw `inner` again one tile left, right, up and down, so the pattern tiles without seams. */
+const wrapped = (inner: string, w: number, h: number) =>
+  `<g id="t">${inner}</g>` + [[-w, 0], [w, 0], [0, -h], [0, h], [-w, -h], [w, h], [-w, h], [w, -h]].map(([x, y]) => `<use href="#t" x="${x}" y="${y}"/>`).join('')
+
+function blobsSvg(a: string, b: string): string {
+  const r = rng(11), W = 560, H = 560
+  let inner = ''
+  for (let i = 0; i < 4; i++) inner += `<path fill="${a}" d="${blob(r, r() * W, r() * H, 110 + r() * 60)}"/>`
+  for (let i = 0; i < 4; i++) inner += `<path fill="${b}" d="${blob(r, r() * W, r() * H, 50 + r() * 40)}"/>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">${wrapped(inner, W, H)}</svg>`
+}
+
+function facetsSvg(a: string, b: string): string {
+  const r = rng(5), N = 6, W = 600, H = 600, cw = W / N, ch = H / N
+  // A jittered grid whose last row and column repeat the first, so it tiles.
+  const jit = Array.from({ length: N }, () => Array.from({ length: N }, () => [(r() - 0.5) * cw * 0.6, (r() - 0.5) * ch * 0.6]))
+  const pt = (i: number, j: number) => [i * cw + jit[i % N][j % N][0], j * ch + jit[i % N][j % N][1]]
+  let inner = ''
+  for (let i = 0; i < N; i++)
+    for (let j = 0; j < N; j++) {
+      const [p, q, s, t] = [pt(i, j), pt(i + 1, j), pt(i + 1, j + 1), pt(i, j + 1)]
+      for (const tri of [[p, q, s], [p, s, t]]) {
+        const v = r()
+        if (v < 0.35) continue
+        inner += `<path fill="${v < 0.7 ? a : b}" d="M${tri.map((z) => `${n1(z[0])} ${n1(z[1])}`).join('L')}Z"/>`
+      }
+    }
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">${wrapped(inner, W, H)}</svg>`
+}
+
+function chalkSvg(a: string, b: string): string {
+  const r = rng(23), W = 640, H = 640
+  let inner = ''
+  for (let i = 0; i < 7; i++) inner += `<ellipse fill="${i % 2 ? b : a}" cx="${n1(r() * W)}" cy="${n1(r() * H)}" rx="${n1(60 + r() * 110)}" ry="${n1(25 + r() * 45)}" transform="rotate(${n1(r() * 40 - 20)})"/>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><filter id="s"><feGaussianBlur stdDeviation="22"/></filter><g filter="url(#s)">${wrapped(inner, W, H)}</g></svg>`
+}
+
+/**
+ * A night skyline (Cyberpunk): two depths of near-black towers on the dark blue sky, a few
+ * windows lit faintly in the style's own colours. Fixed seed, so it is the same every time.
+ */
+function skylineSvg(t: Theme): string {
+  const r = rng(77), W = 1400, H = 520
+  const far = darker(t.colors.paper, 5), near = darker(t.colors.paper, 10)
+  const lights = [t.colors.accent, t.colors.heading, '#ffb347', t.colors.tick]
+  let out = ''
+  const row = (cls: 'far' | 'near', fill: string, minH: number, maxH: number, minW: number, maxW: number, lit: number) => {
+    let x = -20
+    while (x < W) {
+      const w = minW + r() * (maxW - minW), h = minH + r() * (maxH - minH), top = H - h
+      out += `<rect class="${cls}" fill="${fill}" x="${n1(x)}" y="${n1(top)}" width="${n1(w)}" height="${n1(h)}"/>`
+      if (r() < 0.3) out += `<rect class="${cls}" fill="${fill}" x="${n1(x + w / 2 - 1)}" y="${n1(top - 18 - r() * 30)}" width="2" height="50"/>`
+      // Windows on a grid; only a few lit, and dimly.
+      for (let y = top + 10; y < H - 14; y += 13)
+        for (let wx = x + 6; wx < x + w - 8; wx += 9)
+          if (r() < lit) out += `<rect fill="${lights[Math.floor(r() * lights.length)]}" opacity="${(0.1 + r() * 0.16).toFixed(2)}" x="${n1(wx)}" y="${n1(y)}" width="4" height="6"/>`
+      x += w + r() * 6
+    }
+  }
+  row('far', far, 180, 420, 40, 90, 0.03)
+  row('near', near, 80, 260, 60, 130, 0.045)
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><filter id="g"><feGaussianBlur stdDeviation="0.8"/></filter><g filter="url(#g)">${out}</g></svg>`
+}
+
+const dataUri = (svg: string) => `url("data:image/svg+xml,${encodeURIComponent(svg)}")`
+
+/**
+ * The page behind the board (slice 13), for the live board (`main`) and the deck's slides
+ * (`.frame`): two shades of the paper in a pattern that suits the style. Nothing on a ruled page.
+ */
+export function backdropCss(t: Theme): string {
+  const l = t.look ?? {}
+  const p: Pattern = l.pattern ?? (l.ruled || l.leather ? 'none' : 'blobs')
+  if (p === 'none') return ''
+  const a = shade(t.colors.paper, t.colors.ink, 0.03), b = shade(t.colors.paper, t.colors.ink, 0.06)
+  if (p === 'skyline')
+    return `main,.frame{background-image:${dataUri(skylineSvg(t))};background-repeat:repeat-x;background-position:left bottom;background-size:auto min(70%,520px)}`
+  const svg = p === 'facets' ? facetsSvg(a, b) : p === 'chalk' ? chalkSvg(a, b) : blobsSvg(a, b)
+  return `main,.frame{background-image:${dataUri(svg)}}`
 }
 
 export function fontFaces(t: Theme): string {

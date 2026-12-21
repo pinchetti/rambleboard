@@ -47,6 +47,11 @@ cd app && npm run dev                          # the board, http://127.0.0.1:518
 - [ ] "Board, put the X ideas on their own slide": a new slide opens with copies. `Z` until the slide goes and you're back.
 - [ ] Decide for the session: in the room, someone saying "yes" never accepts a chip (only "Board, yes" does). If chips would distract the group, untick *More → Partner suggests on pauses*. Pick the **Board** mode for each part: *Scribe* for intake (fast, records only), *Partner* when you want analysis. Try "Board, scribe mode" and "Board, partner mode" out loud.
 
+**Looks (slice 13)**
+- [ ] Make a SWOT: the four headings are four post-it notes in different colours. Try each style in the Style menu; the page behind the board has a faint pattern, and labels are as easy to read as before. If a deck was saved with Cyberpunk before slice 13, pick Cyberpunk again from the menu to get the new look.
+- [ ] Cyberpunk: blocky letters, straight lines with right-angle turns, a dark skyline. Check it reads on the Zoom share; if not, use Offload Clinic for the session.
+- [ ] After some rambling, click **Icons** (or say "Board, icons on"): words with an emoji become it. Click again (or "Board, words") for words. `Z` is not affected.
+
 **Cards**
 - [ ] Say "Board, show me how a context window fills up" (or **Card…**). A placeholder appears at once; the card arrives in 10–40 seconds.
 - [ ] **Card library** puts a ready-made card up instantly. Use these for anything you know you'll want; generated cards are the backup, not the plan.

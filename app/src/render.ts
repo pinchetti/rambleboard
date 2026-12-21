@@ -4,7 +4,8 @@ import { drawn, drawTask, svg, undrawn, writeTask, markLink } from './hand'
 import { mindmapLayout, type Pos } from './layout'
 import { TEMPLATES, columnsLayout, gridLayout, sequenceLayout, treeLayout, type LayoutCat, type TreeNode } from './templates'
 import { allInOrder, itemsInOrder, shownText } from './board'
-import { connector, roughEllipse, roughRect, seedOf, tickPath } from './rough'
+import { NOTE_COLOURS, connector, lineMode, postIt, roughEllipse, roughRect, seedOf, tickPath, traceDown } from './rough'
+import { iconHeading, iconize } from './iconWords'
 
 const GLIDE_MS = 400
 const ITEM_H = 36
@@ -28,6 +29,8 @@ interface NodeView {
   g: SVGGElement
   shape: SVGPathElement
   text: SVGTextElement
+  /** A heading drawn as a post-it (slice 13): its paper and curled corner. */
+  note?: { paper: SVGPathElement; curl: SVGPathElement }
   tick?: SVGPathElement
   conn?: SVGPathElement
   parent: string | null
@@ -58,6 +61,8 @@ export class MindMapRenderer {
   private view = { x: -600, y: -320, w: 1200, h: 640 }
   private target = { ...this.view }
   private selected: string | null = null
+  /** Words shown as icons (slice 13). Only how the board is shown: the board keeps its words. */
+  private icons = false
   onSelect: (key: string | null) => void = () => {}
 
   constructor(private root: SVGSVGElement) {
@@ -66,7 +71,10 @@ export class MindMapRenderer {
     const defs = svg('defs')
     const marker = svg('marker', { id: 'rb-arrow', viewBox: '0 0 10 10', refX: '9', refY: '5', markerWidth: '7', markerHeight: '7', orient: 'auto-start-reverse' })
     marker.append(svg('path', { d: 'M 1 1 L 9 5 L 1 9', class: 'flow-head' }))
-    defs.append(marker)
+    // The pad at each end of a circuit trace (look.circuit puts it on connectors).
+    const via = svg('marker', { id: 'rb-via', viewBox: '0 0 10 10', refX: '5', refY: '5', markerWidth: '5', markerHeight: '5' })
+    via.append(svg('circle', { cx: '5', cy: '5', r: '3.2', class: 'via' }))
+    defs.append(marker, via)
     root.append(defs)
     this.nodeLayer = svg('g', { class: 'nodes' })
     this.measureEl = svg('text', { class: 'measure', x: '-9999', y: '-9999' })
@@ -82,7 +90,17 @@ export class MindMapRenderer {
     this.root.classList.toggle('reduced', v)
   }
 
-  private measure(text: string, kind: Kind): number {
+  setIcons(on: boolean): void {
+    this.icons = on
+  }
+
+  /** A label as shown: with the Icons switch on, words that have an icon become it. */
+  private shown(kind: Kind, text: string): string {
+    if (!this.icons || kind === 'root') return text
+    return kind === 'cat' ? iconHeading(text) : iconize(text)
+  }
+
+  private measure(text: string, kind: Kind | 'item iconic'): number {
     this.measureEl.setAttribute('class', `measure label ${kind}`)
     this.measureEl.textContent = text
     return this.measureEl.getComputedTextLength()
@@ -91,8 +109,11 @@ export class MindMapRenderer {
   // ── geometry ─────────────────────────────────────────────────────────
 
   private size(n: NodeView, label: string): void {
-    const t = this.measure(label, n.kind)
-    n.w = n.kind === 'item' ? t + ITEM_PAD * 2 : n.kind === 'cat' ? t + CAT_PAD * 2 : t + ROOT_PAD * 2
+    // An item that is all icons is drawn bigger, so the picture reads from across the room.
+    const big = n.kind === 'item' && this.icons && !/[\p{L}\p{N}]/u.test(label)
+    n.text.classList.toggle('iconic', big)
+    const t = this.measure(label, big ? 'item iconic' : n.kind)
+    n.w = n.kind === 'item' ? t + ITEM_PAD * 2 : n.kind === 'cat' ? Math.max(t + CAT_PAD * 2, n.note ? CAT_H * 2.2 : 0) : t + ROOT_PAD * 2
   }
 
   private geometry(n: NodeView): void {
@@ -107,11 +128,18 @@ export class MindMapRenderer {
       n.text.setAttribute('x', '0')
       n.text.setAttribute('y', '7')
       n.text.setAttribute('text-anchor', 'middle')
+      if (n.note) {
+        const p = postIt(n.w, CAT_H, seedOf(n.key))
+        const turn = `rotate(${p.angle})`
+        n.note.paper.setAttribute('d', p.paper)
+        n.note.curl.setAttribute('d', p.curl)
+        for (const el of [n.note.paper, n.note.curl, n.text, n.shape]) el.setAttribute('transform', turn)
+      }
     } else {
       const x0 = n.side === 1 ? 0 : -n.w
       n.shape.setAttribute('d', roughRect(x0, -ITEM_H / 2, n.w, ITEM_H, seed))
       n.text.setAttribute('x', String(x0 + ITEM_PAD))
-      n.text.setAttribute('y', '6')
+      n.text.setAttribute('y', n.text.classList.contains('iconic') ? '9' : '6')
       n.text.setAttribute('text-anchor', 'start')
       n.tick?.setAttribute('d', tickPath(n.side === 1 ? n.w + 20 : -n.w - 20, 0))
     }
@@ -135,6 +163,13 @@ export class MindMapRenderer {
     const g = svg('g', { class: `node ${kind}`, 'data-key': key })
     const shape = svg('path', { class: 'shape', pathLength: '1' })
     const text = svg('text', { class: `label ${kind}` })
+    // Headings are post-it notes, except on a circuit board, where they are frames.
+    let note: NodeView['note']
+    if (kind === 'cat' && lineMode() !== 'circuit') {
+      note = { paper: svg('path', { class: 'postit' }), curl: svg('path', { class: 'curl' }) }
+      g.classList.add('note')
+      g.append(note.paper, note.curl)
+    }
     g.append(shape, text)
     g.addEventListener('pointerdown', (e) => {
       e.stopPropagation()
@@ -147,7 +182,7 @@ export class MindMapRenderer {
       this.connLayer.append(conn)
     }
     const n: NodeView = {
-      key, kind, g, shape, text, conn, parent, label, ticked: false, w: 0, side: 1,
+      key, kind, g, shape, text, note, conn, parent, label, ticked: false, w: 0, side: 1,
       cur: { x: 0, y: 0 }, from: { x: 0, y: 0 }, to: { x: 0, y: 0 }, t0: 0,
     }
     this.size(n, label)
@@ -247,6 +282,16 @@ export class MindMapRenderer {
     }, 320)
   }
 
+  /** New words on a node that is already there: at once, or written in by the hand. */
+  private relabel(n: NodeView, label: string, instant: boolean): void {
+    if (instant) {
+      n.label = label
+      this.size(n, label)
+      this.geometry(n)
+      this.showAll(n)
+    } else this.queue.push(this.writeTask(n, label, true), drawTask(() => n.shape))
+  }
+
   // ── reconcile ────────────────────────────────────────────────────────
 
   /** Bring the screen in line with the board. instant = no animation (undo, redo, reload). */
@@ -264,12 +309,17 @@ export class MindMapRenderer {
       } else this.queue.push(this.writeTask(root, board.title, true), drawTask(() => root.shape))
     }
 
-    for (const c of board.categories) {
+    board.categories.forEach((c, i) => {
       const key = `cat:${c.key}`
       live.add(key)
-      if (!this.nodes.has(key)) this.enter(this.create(key, 'cat', c.name, 'root'), instant)
-      markLink(this.nodes.get(key)!.g, c.link)
-    }
+      const label = this.shown('cat', c.name)
+      let n = this.nodes.get(key)
+      if (!n) this.enter((n = this.create(key, 'cat', label, 'root')), instant)
+      else if (n.label !== label) this.relabel(n, label, instant)
+      const colour = NOTE_COLOURS[i % NOTE_COLOURS.length]
+      if (n.note && n.note.paper.getAttribute('fill') !== colour) for (const el of [n.note.paper, n.note.curl]) el.setAttribute('fill', colour)
+      markLink(n.g, c.link)
+    })
 
     // In a hierarchy an item hangs off its parent item; elsewhere every item hangs off its category.
     const tree = (TEMPLATES[board.template] ?? TEMPLATES.mindmap).shape === 'tree'
@@ -278,22 +328,14 @@ export class MindMapRenderer {
       live.add(it.id)
       const parent = tree && it.parent && ids.has(it.parent) ? it.parent : `cat:${it.category}`
       let n = this.nodes.get(it.id)
+      const label = this.shown('item', shownText(it))
       if (!n) {
-        n = this.create(it.id, 'item', shownText(it), parent)
+        n = this.create(it.id, 'item', label, parent)
         if (it.synth) n.g.classList.add('synth')
         this.enter(n, instant)
       } else {
         n.parent = parent
-        if (n.label !== shownText(it)) {
-          if (instant) {
-            n.label = shownText(it)
-            this.size(n, n.label)
-            this.geometry(n)
-            this.showAll(n)
-          } else {
-            this.queue.push(this.writeTask(n, shownText(it), true), drawTask(() => n!.shape))
-          }
-        }
+        if (n.label !== label) this.relabel(n, label, instant)
       }
       if (n.ticked !== it.ticked) this.setTick(n, it.ticked, it.tickedBy === 'model', instant)
       markLink(n.g, it.link)
@@ -482,7 +524,8 @@ export class MindMapRenderer {
         const ax = a.cur.x + a.w / 2, ay = a.cur.y + ITEM_H / 2 + 4
         const bx = b.cur.x + b.w / 2, by = b.cur.y - ITEM_H / 2 - 6
         const mid = (ay + by) / 2
-        el.setAttribute('d', `M ${ax.toFixed(1)} ${ay.toFixed(1)} C ${ax.toFixed(1)} ${mid.toFixed(1)} ${bx.toFixed(1)} ${mid.toFixed(1)} ${bx.toFixed(1)} ${by.toFixed(1)}`)
+        if (lineMode() === 'circuit') el.setAttribute('d', traceDown(ax, ay, bx, by))
+        else el.setAttribute('d', `M ${ax.toFixed(1)} ${ay.toFixed(1)} C ${ax.toFixed(1)} ${mid.toFixed(1)} ${bx.toFixed(1)} ${mid.toFixed(1)} ${bx.toFixed(1)} ${by.toFixed(1)}`)
       }
     }
   }

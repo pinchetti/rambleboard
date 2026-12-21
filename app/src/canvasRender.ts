@@ -4,7 +4,8 @@ import { AnimQueue, type Task } from './anim'
 import { drawn, drawTask, fadeTask, svg, undrawn, writeTask, markLink } from './hand'
 import { CANVAS_H, CANVAS_W, centre, type Rect } from './geometry'
 import { ICON_SVG } from './icons'
-import { roughEllipse, roughRect, seedOf } from './rough'
+import { lineMode, roughEllipse, roughRect, seedOf, trace, traceDown } from './rough'
+import { iconize } from './iconWords'
 import type { Pt } from './recognize'
 
 const ICON_SIZE = 34
@@ -58,6 +59,16 @@ export class CanvasRenderer {
   private board: Board | null = null
   private selected: string | null = null
   private pen: { pts: Pt[]; path: SVGPathElement; id: number } | null = null
+  /** Words shown as icons (slice 13); the board keeps its words. */
+  private icons = false
+
+  setIcons(on: boolean): void {
+    this.icons = on
+  }
+
+  private shown(s: Shape): string {
+    return this.icons ? iconize(s.label) : s.label
+  }
   private drag: { id: string; dx: number; dy: number; moved: boolean; start: Pt } | null = null
 
   onStroke: (pts: Pt[], at: number) => void = () => {}
@@ -206,7 +217,7 @@ export class CanvasRenderer {
   /** Place label and icon inside the shape; shrink text that doesn't fit. */
   private layoutLabel(v: ShapeView, s: Shape): void {
     const hasIcon = !!s.icon && !!ICON_SVG[s.icon]
-    const tw = this.measure(s.label || ' ')
+    const tw = this.measure(this.shown(s) || ' ')
     const room = s.w - 28 - (hasIcon ? ICON_SIZE + 8 : 0)
     const scale = tw > room && tw > 0 ? Math.max(0.55, room / tw) : 1
     v.text.style.fontSize = `${(24 * scale).toFixed(1)}px`
@@ -220,7 +231,7 @@ export class CanvasRenderer {
   }
 
   private writeTasks(v: ShapeView, s: Shape): Task[] {
-    const label = s.label
+    const label = this.shown(s)
     const tasks: Task[] = []
     if (label) {
       tasks.push(
@@ -249,10 +260,10 @@ export class CanvasRenderer {
     const text = svg('text', { class: 'label node' })
     g.append(outline, icon, text)
     this.shapeLayer.append(g)
-    const v: ShapeView = { id: s.id, g, outline, text, icon, label: s.label, iconName: s.icon, key: '' }
+    const v: ShapeView = { id: s.id, g, outline, text, icon, label: this.shown(s), iconName: s.icon, key: '' }
     this.geometry(v, s)
     if (instant) {
-      text.textContent = s.label
+      text.textContent = v.label
       drawn(outline)
       return v
     }
@@ -282,6 +293,7 @@ export class CanvasRenderer {
     const a = this.board?.shapes.find((s) => s.id === l.from)
     const b = this.board?.shapes.find((s) => s.id === l.to)
     if (!a || !b) return null
+    if (lineMode() === 'circuit') return this.tracePath(a, b)
     const p = edgePoint(a, centre(b))
     const q = edgePoint(b, centre(a))
     const ang = Math.atan2(q.y - p.y, q.x - p.x)
@@ -290,6 +302,24 @@ export class CanvasRenderer {
     // A gentle bow so parallel arrows don't overlap.
     const mx = (p.x + q.x) / 2 - Math.sin(ang) * 12, my = (p.y + q.y) / 2 + Math.cos(ang) * 12
     return { d: `M ${p.x.toFixed(1)} ${p.y.toFixed(1)} Q ${mx.toFixed(1)} ${my.toFixed(1)} ${q.x.toFixed(1)} ${q.y.toFixed(1)}`, head, mid: { x: mx, y: my }, angle: ang }
+  }
+
+  /**
+   * The circuit look's arrow: from the middle of the facing sides, straight runs and 90° turns,
+   * the head pointing along the last run.
+   */
+  private tracePath(a: Shape, b: Shape): { d: string; head: string; mid: { x: number; y: number }; angle: number } {
+    const ca = centre(a), cb = centre(b)
+    const across = Math.abs(cb.x - ca.x) >= Math.abs(cb.y - ca.y)
+    const sx = Math.sign(cb.x - ca.x) || 1, sy = Math.sign(cb.y - ca.y) || 1
+    const p = across ? { x: ca.x + sx * (a.w / 2 + 4), y: ca.y } : { x: ca.x, y: ca.y + sy * (a.h / 2 + 4) }
+    const q = across ? { x: cb.x - sx * (b.w / 2 + 4), y: cb.y } : { x: cb.x, y: cb.y - sy * (b.h / 2 + 4) }
+    const ang = across ? (sx > 0 ? 0 : Math.PI) : sy > 0 ? Math.PI / 2 : -Math.PI / 2
+    const h = 14
+    const head = `M ${(q.x - Math.cos(ang - 0.45) * h).toFixed(1)} ${(q.y - Math.sin(ang - 0.45) * h).toFixed(1)} L ${q.x.toFixed(1)} ${q.y.toFixed(1)} L ${(q.x - Math.cos(ang + 0.45) * h).toFixed(1)} ${(q.y - Math.sin(ang + 0.45) * h).toFixed(1)}`
+    // The label sits beside the middle run, which crosses the route's direction.
+    const d = across ? trace(p.x, p.y, q.x, q.y, (p.x + q.x) / 2) : traceDown(p.x, p.y, q.x, q.y)
+    return { d, head, mid: { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, angle: across ? Math.PI / 2 : 0 }
   }
 
   private createLink(l: Link, instant: boolean): LinkView {
@@ -332,15 +362,16 @@ export class CanvasRenderer {
       }
       markLink(v.g, s.link)
       this.geometry(v, s)
-      if (v.label !== s.label || v.iconName !== s.icon) {
+      const label = this.shown(s)
+      if (v.label !== label || v.iconName !== s.icon) {
         const view = v
         if (instant) {
           this.layoutLabel(view, s)
-          view.text.textContent = s.label
+          view.text.textContent = label
           view.icon.style.opacity = '1'
         } else this.queue.push(...this.writeTasks(view, s), this.iconTask(view))
       }
-      v.label = s.label
+      v.label = label
       v.iconName = s.icon
     }
     for (const [id, v] of this.shapes) {

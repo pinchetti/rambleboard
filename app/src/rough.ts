@@ -19,16 +19,36 @@ export function rng(seed: number): () => number {
 const f = (n: number) => n.toFixed(1)
 
 /**
- * Looser shapes for a sketchy style (`look.sketch`). Set by the page when the style changes;
- * shapes drawn after that follow it.
+ * How lines are drawn, from the style: `hand` (a light wobble), `sketch` (looser, for
+ * `look.sketch`) or `circuit` (exact, for `look.circuit`). Set by the page when the style
+ * changes; shapes drawn after that follow it.
  */
+export type LineMode = 'hand' | 'sketch' | 'circuit'
+let mode: LineMode = 'hand'
 let sketchy = false
-export function setSketch(on: boolean): void {
-  sketchy = on
+export function setLines(m: LineMode): void {
+  mode = m
+  sketchy = m === 'sketch'
 }
+export const lineMode = (): LineMode => mode
+/** Older name, kept for callers that only know sketchy or not. */
+export function setSketch(on: boolean): void {
+  setLines(on ? 'sketch' : 'hand')
+}
+export const linesFor = (look: { sketch?: boolean; circuit?: boolean } | undefined): LineMode =>
+  look?.circuit ? 'circuit' : look?.sketch ? 'sketch' : 'hand'
+
+/** Corner cut of a circuit-style box, and the corner radius of a trace. */
+const CHAMFER = 7
+const TRACE_R = 6
 
 /** A slightly wobbly box from (x, y), w by h, drawn clockwise with a small overshoot at the end. */
 export function roughRect(x: number, y: number, w: number, h: number, seed: number): string {
+  if (mode === 'circuit') {
+    // Clean, with the corners cut off: a panel on a screen.
+    const c = Math.min(CHAMFER, w / 4, h / 4)
+    return `M ${f(x + c)} ${f(y)} L ${f(x + w - c)} ${f(y)} L ${f(x + w)} ${f(y + c)} L ${f(x + w)} ${f(y + h - c)} L ${f(x + w - c)} ${f(y + h)} L ${f(x + c)} ${f(y + h)} L ${f(x)} ${f(y + h - c)} L ${f(x)} ${f(y + c)} Z`
+  }
   const r = rng(seed)
   const wob = sketchy ? 2.4 : 1
   const j = (a = 1.5) => (r() * 2 - 1) * a * wob
@@ -47,6 +67,14 @@ export function roughRect(x: number, y: number, w: number, h: number, seed: numb
  * stops just short of where it began and drifts outward, so the ends don't quite meet.
  */
 export function roughEllipse(cx: number, cy: number, rx: number, ry: number, seed: number): string {
+  if (mode === 'circuit') {
+    let d = ''
+    for (let i = 0; i <= 48; i++) {
+      const a = (Math.PI * 2 * i) / 48
+      d += `${i ? 'L' : 'M'} ${f(cx + Math.cos(a) * rx)} ${f(cy + Math.sin(a) * ry)} `
+    }
+    return d.trim()
+  }
   const r = rng(seed)
   const start = -Math.PI * 0.6
   const steps = 36
@@ -62,10 +90,72 @@ export function roughEllipse(cx: number, cy: number, rx: number, ry: number, see
   return d.trim()
 }
 
-/** A horizontal S-curve from (x1, y1) to (x2, y2). */
+/**
+ * A line from (x1, y1) to (x2, y2): a horizontal S-curve, or in the circuit look a trace that
+ * runs across, down (or up) and across again, turning through small rounded 90° corners.
+ */
 export function connector(x1: number, y1: number, x2: number, y2: number): string {
   const mx = (x1 + x2) / 2
+  if (mode === 'circuit') return trace(x1, y1, x2, y2, mx)
   return `M ${f(x1)} ${f(y1)} C ${f(mx)} ${f(y1)} ${f(mx)} ${f(y2)} ${f(x2)} ${f(y2)}`
+}
+
+/** Across to x = mx, then up or down, then across to the end. */
+export function trace(x1: number, y1: number, x2: number, y2: number, mx: number): string {
+  return rounded([[x1, y1], [mx, y1], [mx, y2], [x2, y2]])
+}
+
+/** A trace between two shapes: leaves along whichever axis is longer (across-down-across or down-across-down). */
+export function traceBetween(x1: number, y1: number, x2: number, y2: number): string {
+  if (Math.abs(x2 - x1) >= Math.abs(y2 - y1)) return trace(x1, y1, x2, y2, (x1 + x2) / 2)
+  return traceDown(x1, y1, x2, y2)
+}
+
+/** Down (or up) to halfway, across, then down again. */
+export function traceDown(x1: number, y1: number, x2: number, y2: number): string {
+  const my = (y1 + y2) / 2
+  return rounded([[x1, y1], [x1, my], [x2, my], [x2, y2]])
+}
+
+/** Straight runs through the points, each turn rounded with a small arc. Repeated or level points drop out. */
+function rounded(raw: number[][]): string {
+  const p: number[][] = []
+  for (const q of raw) if (!p.length || Math.hypot(q[0] - p[p.length - 1][0], q[1] - p[p.length - 1][1]) > 0.01) p.push(q)
+  // Drop middle points that don't turn (a level trace is one straight line).
+  const pts = p.filter((q, i) => {
+    if (i === 0 || i === p.length - 1) return true
+    const a = p[i - 1], c = p[i + 1]
+    return (q[0] - a[0]) * (c[1] - q[1]) - (q[1] - a[1]) * (c[0] - q[0]) !== 0
+  })
+  let d = `M ${f(pts[0][0])} ${f(pts[0][1])}`
+  for (let i = 1; i < pts.length - 1; i++) {
+    const a = pts[i - 1], b = pts[i], c = pts[i + 1]
+    const l1 = Math.hypot(b[0] - a[0], b[1] - a[1]), l2 = Math.hypot(c[0] - b[0], c[1] - b[1])
+    const r = Math.min(TRACE_R, l1 / 2, l2 / 2)
+    const u1 = [(b[0] - a[0]) / l1, (b[1] - a[1]) / l1], u2 = [(c[0] - b[0]) / l2, (c[1] - b[1]) / l2]
+    // Turning clockwise on screen (y down) is sweep 1.
+    const sweep = u1[0] * u2[1] - u1[1] * u2[0] > 0 ? 1 : 0
+    d += ` L ${f(b[0] - u1[0] * r)} ${f(b[1] - u1[1] * r)} A ${f(r)} ${f(r)} 0 0 ${sweep} ${f(b[0] + u2[0] * r)} ${f(b[1] + u2[1] * r)}`
+  }
+  const z = pts[pts.length - 1]
+  return `${d} L ${f(z[0])} ${f(z[1])}`
+}
+
+/** Post-it note colours (headings, slice 13): pale, so dark text reads on every one. */
+export const NOTE_COLOURS = ['#fff59d', '#ffc1d9', '#b3e5fc', '#c8f2b8', '#ffd59e', '#e1ccff']
+
+/**
+ * A post-it note w by h centred on (0, 0): the paper with its bottom-right corner lifted, the
+ * curl, and a small tilt in degrees, the same every time for the same seed.
+ */
+export function postIt(w: number, h: number, seed: number): { paper: string; curl: string; angle: number } {
+  const r = rng(seed)
+  const angle = Math.round((r() * 2 - 1) * 2.2 * 100) / 100
+  const x0 = -w / 2, y0 = -h / 2, x1 = w / 2, y1 = h / 2
+  const c = Math.min(18, h * 0.45)
+  const paper = `M ${f(x0)} ${f(y0)} L ${f(x1)} ${f(y0)} L ${f(x1)} ${f(y1 - c)} Q ${f(x1 - c * 0.35)} ${f(y1 - c * 0.35)} ${f(x1 - c)} ${f(y1)} L ${f(x0)} ${f(y1)} Z`
+  const curl = `M ${f(x1)} ${f(y1 - c)} Q ${f(x1 - c * 0.35)} ${f(y1 - c * 0.35)} ${f(x1 - c)} ${f(y1)} Q ${f(x1 - c * 0.2)} ${f(y1 - c * 0.15)} ${f(x1 - c * 0.15)} ${f(y1 - c * 0.85)} Z`
+  return { paper, curl, angle }
 }
 
 /** A hand-drawn tick centred on (x, y). */

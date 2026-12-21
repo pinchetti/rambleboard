@@ -16,6 +16,8 @@ export type Instant =
   | { kind: 'no' }
   /** Who answers "Board, …": the thinking partner or the fast scribe (slice 12). */
   | { kind: 'mode'; mode: 'partner' | 'scribe' }
+  /** Show words as icons, or words again (slice 13). */
+  | { kind: 'icons'; on: boolean }
 
 export type Heard =
   | { kind: 'instant'; cmd: Instant }
@@ -47,6 +49,8 @@ function instant(raw: string): Instant | null {
   const w = bareWords(t)
   if (/^(?:(?:switch to|use|go to)(?: the)? )?(?:scribe(?: mode)?|note ?taker(?: mode)?)$|^just take notes$/.test(w)) return { kind: 'mode', mode: 'scribe' }
   if (/^(?:(?:switch to|use|go to)(?: the)? )?(?:(?:thinking )?partner(?: mode)?)$|^think with me$/.test(w)) return { kind: 'mode', mode: 'partner' }
+  if (/^(?:(?:show|use|turn on|switch to)(?: the)? icons|icons(?: on| please)?|turn icons on)$/.test(w)) return { kind: 'icons', on: true }
+  if (/^(?:(?:show|use|switch to|back to)(?: the)? words|words(?: please)?|icons off|(?:turn off|hide)(?: the)? icons|turn icons off|no icons)$/.test(w)) return { kind: 'icons', on: false }
   if (YES.test(bareWords(t))) return { kind: 'yes' }
   if (NO.test(bareWords(t))) return { kind: 'no' }
   if (/^(undo|undo that|go back)$/.test(t)) return { kind: 'undo' }

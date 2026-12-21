@@ -95,10 +95,11 @@ describe('the built-in styles', () => {
     for (const t of [...BUILT_IN, ...LOCAL_STYLES]) expect(apart(t.colors.heading, t.colors.ink), t.name).toBeGreaterThan(90)
   })
 
-  it('include Cyberpunk (black, glowing) and Leather notebook (sketchy, bold, ruled)', () => {
+  it('include Cyberpunk (night blue, glowing, circuit lines) and Leather notebook (sketchy, bold, ruled)', () => {
     const cyber = BUILT_IN.find((t) => t.name === 'Cyberpunk')!
-    expect(cyber.colors.paper).toBe('#07070d')
-    expect(cyber.look).toEqual({ glow: true })
+    // Slice 13 moved Cyberpunk from black to a night-sky blue with circuit lines and a skyline.
+    expect(cyber.colors.paper).toBe('#0a0e22')
+    expect(cyber.look).toEqual({ glow: true, circuit: true, pattern: 'skyline' })
     expect(themeVars(cyber)).toContain('drop-shadow')
     const book = BUILT_IN.find((t) => t.name === 'Leather notebook')!
     expect(book.look).toEqual({ sketch: true, bold: true, ruled: true, leather: true })
