@@ -1,6 +1,6 @@
 /** Slice 13: post-it headings, background patterns, the circuit (Cyberpunk) look, the Icons switch. Spec: docs/visuals.spec.md */
 import { BUILT_IN, DEFAULT_THEME, backdropCss, themeVars, validTheme } from '../src/theme'
-import { connector, postIt, NOTE_COLOURS, roughEllipse, roughRect, setLines } from '../src/rough'
+import { connector, linesFor, postIt, NOTE_COLOURS, roughEllipse, roughRect, setLines } from '../src/rough'
 import { iconHeading, iconize } from '../src/iconWords'
 import { classify } from '../src/commands'
 
@@ -197,5 +197,40 @@ describe('the Icons switch by voice (REQ-011)', () => {
 
   it('does not hear "icons" in ordinary talk', () => {
     expect(classify('we should use icons on the website').kind).toBe('content')
+  })
+})
+
+describe('crisp boxes for the tidy styles (REQ-016)', () => {
+  it('Clean is crisp, and a style file can ask for it', () => {
+    expect(byName('Clean').look).toMatchObject({ crisp: true })
+    expect(validTheme({ name: 'X', look: { crisp: true } })!.look).toEqual({ crisp: true })
+    expect(linesFor({ crisp: true })).toBe('crisp')
+    expect(linesFor({ crisp: true, circuit: true }), 'circuit wins').toBe('circuit')
+  })
+
+  it('draws boxes as exact rounded rectangles, the same whatever the seed', () => {
+    setLines('crisp')
+    const a = roughRect(0, 0, 200, 40, 1)
+    expect(a).toBe(roughRect(0, 0, 200, 40, 999))
+    expect(a, 'rounded corners').toMatch(/ A /)
+    // Arc radii and flags are not points: keep only each arc's end point.
+    for (const [x, y] of pts(a.replace(/A [\d.]+ [\d.]+ 0 0 1 /g, 'L '))) {
+      expect(x).toBeGreaterThanOrEqual(0)
+      expect(x).toBeLessThanOrEqual(200)
+      expect(y).toBeGreaterThanOrEqual(0)
+      expect(y).toBeLessThanOrEqual(40)
+    }
+  })
+
+  it('draws ovals as exact closed ellipses', () => {
+    setLines('crisp')
+    const p = pts(roughEllipse(0, 0, 100, 40, 5))
+    for (const [x, y] of p) expect((x / 100) ** 2 + (y / 40) ** 2).toBeCloseTo(1, 1)
+    expect(Math.hypot(p[0][0] - p[p.length - 1][0], p[0][1] - p[p.length - 1][1])).toBeLessThan(0.5)
+  })
+
+  it('keeps smooth curved connectors (circuit traces are only for Cyberpunk)', () => {
+    setLines('crisp')
+    expect(connector(0, 0, 300, 120)).toMatch(/ C /)
   })
 })

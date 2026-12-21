@@ -50,6 +50,8 @@ export interface Look {
   leather?: boolean
   /** A computer screen: exact outlines, lines routed like circuit traces, headings as frames (slice 13). */
   circuit?: boolean
+  /** Exact rounded boxes and ovals, curves kept: tidy, not hand-drawn. */
+  crisp?: boolean
   /** The background pattern (slice 13). Unset: blobs, or nothing on a ruled page. */
   pattern?: Pattern
 }
@@ -57,7 +59,7 @@ export interface Look {
 export type Pattern = 'blobs' | 'facets' | 'chalk' | 'skyline' | 'none'
 const PATTERNS: Pattern[] = ['blobs', 'facets', 'chalk', 'skyline', 'none']
 
-const LOOKS = ['glow', 'sketch', 'bold', 'ruled', 'leather', 'circuit'] as const
+const LOOKS = ['glow', 'sketch', 'bold', 'ruled', 'leather', 'circuit', 'crisp'] as const
 
 import { PIXEL_FAMILY, PIXEL_FONT } from './pixelFont'
 import { rng } from './rough'
@@ -78,7 +80,7 @@ export const BUILT_IN: Theme[] = [
     name: 'Clean',
     colors: { paper: '#f4f6f8', card: '#ffffff', ink: '#17212b', muted: '#5f6b76', heading: '#1d4e89', accent: '#e0a100', tick: '#2a8f5c', fresh: '#fff2c2' },
     fonts: { labels: UI, headings: "'Segoe UI Semibold', 'Segoe UI', system-ui, sans-serif", ui: UI },
-    look: { pattern: 'facets' },
+    look: { crisp: true, pattern: 'facets' },
   },
   {
     name: 'Chalkboard',

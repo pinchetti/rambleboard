@@ -16,4 +16,5 @@
 | REQ-012 | Icons replace words on map and canvas | unit + jsdom | app/tests/visuals.test.ts, app/tests/visualsRender.test.ts | icons instead of words (3); shows icons while on and words while off… | green |
 | REQ-013 | Switching never changes the board or undo | jsdom | app/tests/visualsRender.test.ts | shows icons while on and words while off, and never changes the board | green |
 | REQ-014 | Dictionary covers paths, SWOT, pros & cons | unit | app/tests/visuals.test.ts | turns happy and sad paths into faces; keeps the word after the icon on headings | green |
+| REQ-016 | Crisp: exact rounded boxes, curves kept | unit | app/tests/visuals.test.ts | crisp boxes for the tidy styles (4) | green |
 | REQ-015 | Scribe prompt unchanged | unit | server/tests/test_partner.py | scribe prompt hash test | green |

@@ -65,11 +65,12 @@ The host at the clinic (Anouk) and the group watching the shared screen on Zoom.
 | REQ-012 | state       | While icons are on, the map and canvas shall show each word or phrase found in the icon dictionary as its icon (an item's words replaced; a heading keeps its word after the icon). Matching shall be case-insensitive, whole words only, longest phrase first, and shall accept plurals. |
 | REQ-013 | ubiquitous  | Switching icons shall not change the board: no op, nothing on the undo stack, and the list view, the model's view of the deck and exported text keep the words. |
 | REQ-014 | ubiquitous  | The icon dictionary shall include at least: happy path → 😊, sad / unhappy path → 😠, and the SWOT and pros & cons headings. |
+| REQ-016 | state       | While the style is crisp (Clean, and any style file that asks for it), boxes shall be exact rounded rectangles and ovals exact ellipses, the same every time, while connectors stay smooth curves. |
 | REQ-015 | ubiquitous  | The scribe's prompt and room-mode capture shall be unchanged by this slice. |
 
 ## 6. Contract
 
-- `Look` gains `circuit?: true` and `pattern?: 'blobs' | 'facets' | 'chalk' | 'skyline' | 'none'`; both
+- `Look` gains `crisp?: true` (exact rounded boxes, curves kept), `circuit?: true` and `pattern?: 'blobs' | 'facets' | 'chalk' | 'skyline' | 'none'`; both
   go through `validTheme` like the other looks. A style file may set them.
 - `backdropCss(theme)`: the background as CSS for `main` and the deck's `.frame`. Always emitted
   (the default style too), so imported styles get one.

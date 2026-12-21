@@ -20,10 +20,11 @@ const f = (n: number) => n.toFixed(1)
 
 /**
  * How lines are drawn, from the style: `hand` (a light wobble), `sketch` (looser, for
- * `look.sketch`) or `circuit` (exact, for `look.circuit`). Set by the page when the style
+ * `look.sketch`), `crisp` (exact rounded boxes, smooth curves, for `look.crisp`) or `circuit`
+ * (exact, for `look.circuit`). Set by the page when the style
  * changes; shapes drawn after that follow it.
  */
-export type LineMode = 'hand' | 'sketch' | 'circuit'
+export type LineMode = 'hand' | 'sketch' | 'crisp' | 'circuit'
 let mode: LineMode = 'hand'
 let sketchy = false
 export function setLines(m: LineMode): void {
@@ -35,15 +36,22 @@ export const lineMode = (): LineMode => mode
 export function setSketch(on: boolean): void {
   setLines(on ? 'sketch' : 'hand')
 }
-export const linesFor = (look: { sketch?: boolean; circuit?: boolean } | undefined): LineMode =>
-  look?.circuit ? 'circuit' : look?.sketch ? 'sketch' : 'hand'
+export const linesFor = (look: { sketch?: boolean; circuit?: boolean; crisp?: boolean } | undefined): LineMode =>
+  look?.circuit ? 'circuit' : look?.crisp ? 'crisp' : look?.sketch ? 'sketch' : 'hand'
 
 /** Corner cut of a circuit-style box, and the corner radius of a trace. */
 const CHAMFER = 7
 const TRACE_R = 6
+/** Corner radius of a crisp box. */
+const ROUND = 8
 
 /** A slightly wobbly box from (x, y), w by h, drawn clockwise with a small overshoot at the end. */
 export function roughRect(x: number, y: number, w: number, h: number, seed: number): string {
+  if (mode === 'crisp') {
+    const c = Math.min(ROUND, w / 4, h / 4)
+    const arc = (x2: number, y2: number) => `A ${f(c)} ${f(c)} 0 0 1 ${f(x2)} ${f(y2)}`
+    return `M ${f(x + c)} ${f(y)} L ${f(x + w - c)} ${f(y)} ${arc(x + w, y + c)} L ${f(x + w)} ${f(y + h - c)} ${arc(x + w - c, y + h)} L ${f(x + c)} ${f(y + h)} ${arc(x, y + h - c)} L ${f(x)} ${f(y + c)} ${arc(x + c, y)} Z`
+  }
   if (mode === 'circuit') {
     // Clean, with the corners cut off: a panel on a screen.
     const c = Math.min(CHAMFER, w / 4, h / 4)
@@ -67,7 +75,7 @@ export function roughRect(x: number, y: number, w: number, h: number, seed: numb
  * stops just short of where it began and drifts outward, so the ends don't quite meet.
  */
 export function roughEllipse(cx: number, cy: number, rx: number, ry: number, seed: number): string {
-  if (mode === 'circuit') {
+  if (mode === 'circuit' || mode === 'crisp') {
     let d = ''
     for (let i = 0; i <= 48; i++) {
       const a = (Math.PI * 2 * i) / 48
