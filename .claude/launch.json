@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "rambleboard-service",
+      "runtimeExecutable": "server/.venv/Scripts/python",
+      "runtimeArgs": ["server/app.py"],
+      "port": 8790
+    },
+    {
+      "name": "rambleboard",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "app", "run", "dev"],
+      "port": 5181
+    }
+  ]
+}

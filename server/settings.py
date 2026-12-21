@@ -32,11 +32,16 @@ class Settings:
     board_extra: dict = field(default_factory=dict)
     card_extra: dict = field(default_factory=dict)
     card_fallbacks: bool = False
+    # The thinking partner (slice 12): a stronger model that sees the whole deck.
+    partner_model: str = ""
+    partner_on: bool = False
+    partner_extra: dict = field(default_factory=dict)
 
 
 def load() -> Settings:
     provider = os.getenv("RB_PROVIDER", "anthropic").strip().lower()
     whisper = os.getenv("WHISPER_MODEL", "small.en")
+    partner_on = os.getenv("RB_PARTNER", "on").strip().lower() not in ("off", "0", "no", "false")
     port = int(os.getenv("RB_PORT", "8790"))
 
     if provider == "deepseek":
@@ -50,6 +55,8 @@ def load() -> Settings:
             card_model=os.getenv("CARD_MODEL_DEEPSEEK", board),
             whisper_model=whisper,
             port=port,
+            partner_model=os.getenv("PARTNER_MODEL_DEEPSEEK", board),
+            partner_on=partner_on,
         )
     if provider == "offline":
         return Settings("offline", None, None, "offline", "offline", whisper, port)
@@ -68,4 +75,8 @@ def load() -> Settings:
         board_extra={"thinking": {"type": "disabled"}, "output_config": {"effort": "low"}},
         card_extra={"output_config": {"effort": "medium"}},
         card_fallbacks=True,
+        # The partner thinks harder than the scribe but still streams lines as it goes.
+        partner_model=os.getenv("PARTNER_MODEL", "claude-sonnet-5-5"),
+        partner_on=partner_on,
+        partner_extra={"thinking": {"type": "disabled"}, "output_config": {"effort": "medium"}},
     )

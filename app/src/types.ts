@@ -18,6 +18,8 @@ export interface Item {
   parent?: string
   /** The slide (page id, "P4") this label opens (slice 10). */
   link?: string
+  /** The model's own synthesis (slice 12): a theme, comparison or lens point, drawn marked. */
+  synth?: true
 }
 
 export interface Category {
@@ -114,7 +116,7 @@ export type NewSlide = Omit<Slide, 'id'>
 
 /** One board operation. The first group is the wire format (one per line); the rest are local. */
 export type Op =
-  | { kind: 'add'; text: string; category?: string; alias?: string; under?: string }
+  | { kind: 'add'; text: string; category?: string; alias?: string; under?: string; synth?: true }
   | { kind: 'category'; name: string }
   | { kind: 'move'; ref: string; category: string }
   | { kind: 'nest'; ref: string; under: string }
@@ -128,6 +130,13 @@ export type Op =
   | { kind: 'label'; ref: string; text: string; icon?: string }
   | { kind: 'link'; from: string; to: string; label?: string }
   | { kind: 'template'; key: string }
+  // The thinking partner's (slice 12). Parsed only from the partner; deck ops go through the session.
+  | { kind: 'catrename'; from: string; to: string }
+  | { kind: 'newslide'; title: string; alias?: string }
+  | { kind: 'copy'; refs: string[]; to?: string; category?: string }
+  | { kind: 'lens'; ref: string; template: string }
+  | { kind: 'suggest'; text: string }
+  | { kind: 'askcard'; prompt: string }
   // Local only: drawing, moving and cards. Never parsed from model output.
   | { kind: 'shape'; shape: NewShape }
   | { kind: 'place'; ref: string; x: number; y: number; w?: number; h?: number }

@@ -8,7 +8,7 @@ Rambleboard listens to a conversation and builds the board while people talk: is
 
 **Status:** pre-alpha, being built in the open. First live use: a small-business clinic on Zoom, 14 January 2027.
 
-**Working now (slices 0–11):** listening to the room, grouping issues into a mind map or list, an architecture canvas that builds itself from what the presenter says, draw-and-speak labelling, ticks, sandboxed explainer cards, templates (priorities, pros & cons, SWOT, process, timeline, hierarchy), items nested under other items, slides (each its own board, in a sidebar; right-click a label to make a slide from it, and the label links to it in the deck) with an HTML or PowerPoint deck (labels link to their slides in both), styles with a brand voice (built in, or imported from a style file or a written style guide), and export. Not yet tried in a real meeting.
+**Working now (slices 0–12):** listening to the room, grouping issues into a mind map or list, an architecture canvas that builds itself from what the presenter says, draw-and-speak labelling, ticks, sandboxed explainer cards, templates (priorities, pros & cons, SWOT, process, timeline, hierarchy), items nested under other items, slides (each its own board, in a sidebar; right-click a label to make a slide from it, and the label links to it in the deck) with an HTML or PowerPoint deck (labels link to their slides in both), styles with a brand voice (built in, or imported from a style file or a written style guide), a thinking partner that sees the whole deck, and export. Not yet tried in a real meeting.
 
 ## What it does
 
@@ -19,6 +19,7 @@ Rambleboard listens to a conversation and builds the board while people talk: is
 - **Templates.** "Board, make this a SWOT" lays the same items out as a SWOT; also priorities (Next · Need from you · Done), pros & cons, a process or a timeline.
 - **Break things down.** "Under marketing that's Instagram and the newsletter" puts those two under Marketing; the **Hierarchy** template shows the whole board as a tree.
 - **Slides.** Save any view as a slide while you go, then present or export the deck as one HTML file that redraws each slide as it opens, like the live board (print it for a PDF), or as PowerPoint.
+- **A thinking partner.** "Board, compare the ideas on slide 1: common themes and differences" and a stronger model, which sees every slide, writes themes and differences in. Its own thinking is shown in *italic* with a ✦, so you can tell it from what people said. It can make slides, copy items onto them, look at one idea through several lenses (a SWOT slide, a pros-and-cons slide) and ask for a chart or matrix card. When it notices a shape in what you're saying, it offers a chip ("Looks like pros and cons. Restructure?"); nothing moves until you click **Yes** or say "Board, yes". Everything it does can be undone with `Z`, and it never removes anything.
 - **Free-form cards.** "Board, show me how a context window fills up" puts a small generated explainer on the board, in a sandbox.
 - **Text only leaves your machine.** Speech-to-text runs locally; only text goes to the model.
 
@@ -50,6 +51,8 @@ npm run dev           # http://127.0.0.1:5181
 The board also works without the service: you type, and nothing is heard or generated.
 
 **Using it.** Pick **Listen → room** for everyone at once, or **push-to-talk** and hold Space. Type `Email: too many newsletters` to add an item by hand, an operation such as `tick #3`, or `> some words` to send words as if they'd been spoken. Say "Board, …" to give an instruction ("Board, switch to the canvas", "Board, show me how a context window fills up"). Pick a template from the list next to the view buttons, or say "Board, make this a SWOT" (or pros and cons, priorities, process, timeline, mind map); the model then re-files items that already exist. Press `S` or say "Board, save this as a slide" to keep the current view; **Slides** shows them, with **Present**, **Export deck** and **PowerPoint**. **Save deck** writes the whole deck, style included, to a `.rambleboard` file you can send to someone; **Open deck…** opens one in place of the deck in this browser. To nest by hand, type `move #4 under #2` or `add "Reels" under #3`. Keys: `M` map, `L` list, `C` canvas, `T` tick, `S` save slide, `Z` undo, `Shift+Z` redo, `Delete` remove, `/` jump to the input. On the canvas, draw a box or circle while you talk and it gets labelled; draw a line between two boxes to join them.
+
+**The thinking partner.** Any "Board, …" instruction goes to the partner (`PARTNER_MODEL`, default Claude Sonnet) with the whole deck. Suggestion chips appear at the top of the board; click **Yes** or ×, or say "Board, yes" / "Board, no" (with push-to-talk a plain "yes" works too). *More → Partner suggests on pauses* turns the chips that come on their own off and on. To send "Board, …" back to the fast model as before, start the service with `RB_PARTNER=off`. The partner has no tools: its only outputs are board operations and sandboxed cards. Details: [partner spec](docs/partner.spec.md).
 
 Before a live session, go through the [dry-run checklist](docs/dry-run.md).
 

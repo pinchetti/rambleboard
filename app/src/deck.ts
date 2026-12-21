@@ -16,6 +16,8 @@ export interface Page {
   shots: Slide[]
   /** The page whose label this one was made from. */
   from?: string
+  /** Made by the thinking partner (slice 12): undo can take it away again while it is empty. */
+  madeBy?: 'model'
 }
 
 export interface Deck {

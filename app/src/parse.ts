@@ -54,6 +54,16 @@ const REF = /^#(\d+|new\d+)$/i
 /** Anything a line can point at: items (#3), aliases (#new1), shapes (S2), links (L1), cards (C1), slides (P1). */
 const ANY_REF = /^(#\d+|#new\d+|[slcp]\d+)$/i
 export const VERBS = ['add', 'category', 'move', 'rename', 'merge', 'tick', 'untick', 'remove', 'title', 'node', 'label', 'link', 'template'] as const
+/** Verbs only the thinking partner may use (slice 12). The scribe's lines with these are refused. */
+export const PARTNER_VERBS = ['slide', 'copy', 'insight', 'lens', 'suggest', 'card'] as const
+/** An item anywhere in the deck: #3 or #new1 on the open slide, P1#3 on slide P1. */
+const DECK_ITEM = /^(?:p\d+)?#(?:\d+|new\d+)$/i
+/** A slide: P2, or an alias made in this reply (Pnew1). */
+const SLIDE_REF = /^p(?:\d+|new\d+)$/i
+const normDeckItem = (v: string) => {
+  const i = v.indexOf('#')
+  return v.slice(0, i).toUpperCase() + v.slice(i).toLowerCase()
+}
 
 function isRef(t: Token | undefined): t is Token {
   return !!t && !t.quoted && REF.test(t.v)
@@ -80,8 +90,8 @@ function textArg(t: Token | undefined, allowBare = false): string | null {
   return null
 }
 
-/** Parse one line of the wire format (spec section 4). */
-export function parseOp(line: string): ParseResult {
+/** Parse one line of the wire format (spec section 4). `partner`: also the thinking partner's verbs (slice 12). */
+export function parseOp(line: string, opts: { partner?: boolean } = {}): ParseResult {
   const trimmed = line.trim()
   if (!trimmed) return { ok: false, error: 'empty line' }
   const toks = tokenize(trimmed)
@@ -89,8 +99,70 @@ export function parseOp(line: string): ParseResult {
   const verb = toks[0].v.toLowerCase()
   const t = toks.slice(1)
   const bad = (why: string): ParseResult => ({ ok: false, error: `${verb}: ${why}` })
+  const partnerOnly = (PARTNER_VERBS as readonly string[]).includes(verb) || (verb === 'rename' && t[0]?.v.toLowerCase() === 'category' && !t[0].quoted)
+  if (partnerOnly && !opts.partner) return bad('only the thinking partner may do that')
 
   switch (verb) {
+    case 'insight': {
+      // insight "text" in "Category" | insight "text" under #3
+      const text = textArg(t[0])
+      if (!text) return bad('expected "text"')
+      const w = t[1]?.quoted ? '' : t[1]?.v.toLowerCase()
+      if (w === 'under') {
+        if (!isRef(t[2]) || t.length > 3) return bad('expected: under #4')
+        return { ok: true, op: { kind: 'add', text, alias: undefined, under: t[2].v.toLowerCase(), synth: true } }
+      }
+      if (w !== 'in') return bad('expected: in "category" or under #4')
+      const c = textArg(t[2], true)
+      if (!c || t.length > 3) return bad('expected one category after "in"')
+      return { ok: true, op: { kind: 'add', text, category: c, alias: undefined, synth: true } }
+    }
+    case 'slide': {
+      let k = 0
+      let alias: string | undefined
+      if (t[0] && !t[0].quoted && /^pnew\d+$/i.test(t[0].v)) {
+        alias = t[0].v.toUpperCase()
+        k = 1
+      }
+      const title = textArg(t[k])
+      if (!title || t.length > k + 1) return bad('expected: slide Pnew1 "Title"')
+      return { ok: true, op: { kind: 'newslide', title, alias } }
+    }
+    case 'copy': {
+      const refs: string[] = []
+      let k = 0
+      while (t[k] && !t[k].quoted && DECK_ITEM.test(t[k].v)) refs.push(normDeckItem(t[k++].v))
+      if (!refs.length) return bad('expected item ids like P1#3')
+      let to: string | undefined
+      let category: string | undefined
+      while (t[k]) {
+        const w = t[k].quoted ? '' : t[k].v.toLowerCase()
+        if (w === 'to' && t[k + 1] && !t[k + 1].quoted && SLIDE_REF.test(t[k + 1].v)) {
+          to = t[k + 1].v.toUpperCase()
+          k += 2
+        } else if (w === 'in' && textArg(t[k + 1], true)) {
+          category = textArg(t[k + 1], true)!
+          k += 2
+        } else return bad('expected: copy P1#2 P1#5 to P3 in "Category"')
+      }
+      return { ok: true, op: { kind: 'copy', refs, to, category } }
+    }
+    case 'lens': {
+      if (!t[0] || t[0].quoted || !DECK_ITEM.test(t[0].v)) return bad('expected an item id like P1#4')
+      const tpl = textArg(t[1], true)
+      if (!tpl || t.length > 2) return bad('expected: lens P1#4 "swot"')
+      return { ok: true, op: { kind: 'lens', ref: normDeckItem(t[0].v), template: tpl.toLowerCase() } }
+    }
+    case 'suggest': {
+      const text = textArg(t[0])
+      if (!text || t.length > 1) return bad('expected one "suggestion"')
+      return { ok: true, op: { kind: 'suggest', text } }
+    }
+    case 'card': {
+      const prompt = textArg(t[0])
+      if (!prompt || t.length > 1) return bad('expected one "what to show"')
+      return { ok: true, op: { kind: 'askcard', prompt } }
+    }
     case 'add': {
       let k = 0
       let alias: string | undefined
@@ -135,6 +207,12 @@ export function parseOp(line: string): ParseResult {
       return { ok: true, op: { kind: 'move', ref: t[0].v.toLowerCase(), category: c } }
     }
     case 'rename': {
+      if (partnerOnly) {
+        const from = textArg(t[1], true)
+        const to = textArg(t[2], true)
+        if (!from || !to || t.length > 3) return bad('expected: rename category "Old" "New"')
+        return { ok: true, op: { kind: 'catrename', from, to } }
+      }
       if (!isRef(t[0])) return bad('expected an item id like #4')
       const text = textArg(t[1])
       if (!text || t.length > 2) return bad('expected "new text"')

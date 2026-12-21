@@ -3,7 +3,7 @@ import { AnimQueue, TICK_MS, type Task } from './anim'
 import { drawn, drawTask, svg, undrawn, writeTask, markLink } from './hand'
 import { mindmapLayout, type Pos } from './layout'
 import { TEMPLATES, columnsLayout, gridLayout, sequenceLayout, treeLayout, type LayoutCat, type TreeNode } from './templates'
-import { allInOrder, itemsInOrder } from './board'
+import { allInOrder, itemsInOrder, shownText } from './board'
 import { connector, roughEllipse, roughRect, seedOf, tickPath } from './rough'
 
 const GLIDE_MS = 400
@@ -279,18 +279,19 @@ export class MindMapRenderer {
       const parent = tree && it.parent && ids.has(it.parent) ? it.parent : `cat:${it.category}`
       let n = this.nodes.get(it.id)
       if (!n) {
-        n = this.create(it.id, 'item', it.text, parent)
+        n = this.create(it.id, 'item', shownText(it), parent)
+        if (it.synth) n.g.classList.add('synth')
         this.enter(n, instant)
       } else {
         n.parent = parent
-        if (n.label !== it.text) {
+        if (n.label !== shownText(it)) {
           if (instant) {
-            n.label = it.text
+            n.label = shownText(it)
             this.size(n, n.label)
             this.geometry(n)
             this.showAll(n)
           } else {
-            this.queue.push(this.writeTask(n, it.text, true), drawTask(() => n!.shape))
+            this.queue.push(this.writeTask(n, shownText(it), true), drawTask(() => n!.shape))
           }
         }
       }

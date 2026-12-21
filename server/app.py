@@ -25,7 +25,7 @@ from pydantic import BaseModel  # noqa: E402
 
 import settings as cfg  # noqa: E402
 from llm import Model, ModelError  # noqa: E402
-from prompts import board_user_message  # noqa: E402
+from prompts import board_user_message, check_partner, partner_user_message  # noqa: E402
 from stt import Segmenter, Transcriber  # noqa: E402
 
 S = cfg.load()
@@ -57,7 +57,8 @@ def health() -> dict:
     return {
         "ok": True,
         "stt": {"ready": stt_state["ready"], "model": stt_state["model"], "error": stt_state["error"]},
-        "model": {"provider": S.provider, "board": S.board_model, "card": S.card_model},
+        "model": {"provider": S.provider, "board": S.board_model, "card": S.card_model,
+                  "partner": S.partner_model if S.partner_on else None},
     }
 
 
@@ -97,6 +98,37 @@ async def ops(req: OpsRequest):
     return StreamingResponse(gen(), media_type="text/plain; charset=utf-8", headers={"Cache-Control": "no-store"})
 
 
+# ── the thinking partner (slice 12) ──────────────────────────────────
+
+class PartnerRequest(BaseModel):
+    trigger: str  # directed | pause
+    deck: str = ""
+    earlier: str = ""
+    instruction: str | None = None
+    voice: str = ""
+
+
+@app.post("/api/partner")
+async def partner(req: PartnerRequest):
+    if not S.partner_on:
+        raise HTTPException(503, "the partner is off")
+    problem = check_partner(req.trigger, req.instruction)
+    if problem:
+        raise HTTPException(400, problem)
+    msg = partner_user_message(req.trigger, req.deck[:16000], req.earlier[-4000:], req.instruction, req.voice[:800])
+
+    async def gen():
+        try:
+            async for chunk in model.partner_ops(msg, req.trigger):
+                yield chunk
+        except ModelError as e:
+            yield f"\n# error: {e}\n"
+        except Exception as e:
+            yield f"\n# error: {type(e).__name__}: {str(e)[:200]}\n"
+
+    return StreamingResponse(gen(), media_type="text/plain; charset=utf-8", headers={"Cache-Control": "no-store"})
+
+
 # ── cards ────────────────────────────────────────────────────────────
 
 class CardRequest(BaseModel):
@@ -106,7 +138,7 @@ class CardRequest(BaseModel):
 
 @app.post("/api/card")
 async def card(req: CardRequest):
-    prompt = req.prompt.strip()[:500]
+    prompt = req.prompt.strip()[:2000]  # partner cards carry their data
     if not prompt:
         raise HTTPException(400, "empty prompt")
     try:

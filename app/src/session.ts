@@ -4,7 +4,7 @@
  * the others keep their own board and undo history until they are opened again. Everything that
  * opens, adds, renames, moves or removes a slide goes through here, so that rule lives in one place.
  */
-import { emptyBoard, linksTo, Store, type History } from './board'
+import { applyOp, emptyBoard, linksTo, Store, type History } from './board'
 import { addPage, deckSlides, deckToSave, movePage, openPage, pageOf, pageTitle, removePage, type Deck, type Page } from './deck'
 import type { Theme } from './theme'
 import type { Board, Slide } from './types'
@@ -34,6 +34,8 @@ export class DeckSession {
   private listeners: ((e: SessionEvent) => void)[] = []
   /** A picture slide shown over the open board, or null: the open board is shown. */
   private showing: string | null = null
+  /** Slides the partner made, and the slide that was open when it did: undo goes back there. */
+  private madeFrom = new Map<string, string>()
 
   constructor(
     readonly deck: Deck,
@@ -145,6 +147,51 @@ export class DeckSession {
     }
     this.open(page.id)
     return { page, ok: !error, ...(error ? { error } : {}) }
+  }
+
+  /** Any board slide's board: the open one's is the Store's. */
+  boardOf(id: string): Board | undefined {
+    if (id === this.deck.current) return this.store.board
+    return pageOf(this.deck, id)?.board ?? undefined
+  }
+
+  /**
+   * A slide the thinking partner made (slice 12), after this one, opened. `template`: laid out
+   * that way from the start. `link`: a label on the open slide that is to open it (a lens), set
+   * by the session as "New slide from a label" does. `from`: the slide it was made from.
+   */
+  addFromModel(title: string, opts: { template?: string; link?: string; from?: string } = {}): Page {
+    let board = emptyBoard(title)
+    if (opts.template) {
+      const r = applyOp(board, { kind: 'template', key: opts.template }, 'model')
+      if (r.ok) board = r.board
+    }
+    const back = this.deck.current
+    const page = addPage(this.deck, board, opts.from)
+    page.madeBy = 'model'
+    this.madeFrom.set(page.id, back)
+    if (opts.link) this.store.apply({ kind: 'pagelink', ref: opts.link, page: page.id }, 'person')
+    this.open(page.id)
+    return page
+  }
+
+  /**
+   * Undo on the open slide. Past the start of an empty slide the partner made, the slide goes
+   * and the slide it was made from opens: everything the partner does can be undone.
+   */
+  undo(): boolean {
+    if (this.store.undo()) return true
+    const p = this.current
+    const b = this.store.board
+    if (p.madeBy !== 'model' || b.items.length || b.shapes.length || b.cards.length) return false
+    const back = this.madeFrom.get(p.id)
+    const r = removePage(this.deck, p.id)
+    if (!r.ok || !r.open) return false
+    this.histories.delete(p.id)
+    this.madeFrom.delete(p.id)
+    const to = back && pageOf(this.deck, back)?.board ? back : r.open
+    this.switchTo(pageOf(this.deck, to)!, false)
+    return true
   }
 
   /** The open slide's title changes undoably; another slide's straight away. */

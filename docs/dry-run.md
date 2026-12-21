@@ -5,7 +5,7 @@ Run this end to end at least once before a live session, on the machine and netw
 ## 1. The day before
 
 - [ ] `git pull`, then `npm install` in `app/` and `pip install -r server/requirements.txt` in the venv.
-- [ ] Credentials work: `ant auth login` (or `ANTHROPIC_API_KEY` in `.env`). Start the service and check the status line at the bottom right says `model: anthropic claude-haiku-5-5`.
+- [ ] Credentials work: `ant auth login` (or `ANTHROPIC_API_KEY` in `.env`). Start the service and check the status line at the bottom right says `model: anthropic claude-haiku-5-5 + partner claude-sonnet-5-5`.
 - [ ] Speech model is cached: the status line says `speech: ready (small.en)` within a minute of starting, with the network off.
 - [ ] `npm test` and `server/.venv/Scripts/python -m pytest server/tests` pass.
 
@@ -41,6 +41,12 @@ cd app && npm run dev                          # the board, http://127.0.0.1:518
 - [ ] Alt-drag (or click once to select, then drag) moves a box. With a box selected, type a word and press Enter to label it by hand.
 - [ ] Say "tick that" after covering an issue; say "Board, switch to the list" to show progress.
 
+**Thinking partner**
+- [ ] On slide 1, ramble six or so ideas (room mode or `> ` lines). **+ Slide**, then say or type `> Board, compare the ideas on slide 1: common themes and differences`. Within about 10 s, headings and italic ✦ insights write themselves in. `Z` takes them out one by one.
+- [ ] Ramble a few points for and against something, then stop talking for 5 s. A chip appears at the top ("Looks like pros and cons. Restructure?"). Nothing on the board moves. **Yes** restructures it; × dismisses it.
+- [ ] "Board, put the X ideas on their own slide": a new slide opens with copies. `Z` until the slide goes and you're back.
+- [ ] Decide for the session: in the room, someone saying "yes" never accepts a chip (only "Board, yes" does). If chips would distract the group, untick *More → Partner suggests on pauses*. If "Board, …" answers feel slow for simple commands, restart the service with `RB_PARTNER=off` to give them back to the fast model.
+
 **Cards**
 - [ ] Say "Board, show me how a context window fills up" (or **Card…**). A placeholder appears at once; the card arrives in 10–40 seconds.
 - [ ] **Card library** puts a ready-made card up instantly. Use these for anything you know you'll want; generated cards are the backup, not the plan.
@@ -56,6 +62,8 @@ cd app && npm run dev                          # the board, http://127.0.0.1:518
 | Board too busy | `Z` repeatedly, or select and `Delete`. Move items with `move #4 to "Money"`. |
 | Animations lag behind speech | They speed up on their own after 3 s of backlog and catch up after 8 s. *Reduced motion* turns them off. |
 | Card fails | Click *Try again*, or use the library. |
+| "Board, …" does nothing, status shows no `+ partner` | The service is an older version or `RB_PARTNER=off`: instructions go to the fast model, as before. |
+| A chip you don't want | × , or "Board, no". Chips never change the board on their own. |
 | Browser crashes | Reopen the page: the board is saved after every change. |
 
 ## 6. After the session

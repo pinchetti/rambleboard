@@ -1,5 +1,5 @@
 import type { Board } from './types'
-import { itemsInOrder } from './board'
+import { itemsInOrder, shownText } from './board'
 
 /** The same items as the mind map, as a grouped checklist. */
 export class ListView {
@@ -34,6 +34,10 @@ export class ListView {
         if (depth > 1) li.style.marginLeft = `${(depth - 1) * 28}px`
         if (!this.seen.has(it.id)) li.classList.add('new')
         if (it.ticked) li.classList.add('ticked')
+        if (it.synth) {
+          li.classList.add('synth')
+          li.title = "The model's own thinking, not something anyone said"
+        }
         if (it.ticked && it.tickedBy === 'model') li.classList.add('auto')
         if (selected === it.id) li.classList.add('selected')
         const box = doc.createElement('button')
@@ -47,7 +51,7 @@ export class ListView {
         })
         const text = doc.createElement('span')
         text.className = 'text'
-        text.textContent = it.text
+        text.textContent = shownText(it)
         const id = doc.createElement('span')
         id.className = 'id'
         id.textContent = it.id

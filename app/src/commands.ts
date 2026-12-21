@@ -11,6 +11,9 @@ export type Instant =
   | { kind: 'template'; key: TemplateKey }
   | { kind: 'slide' }
   | { kind: 'style'; name: string }
+  /** Accept / dismiss the newest suggestion chip (slice 12). */
+  | { kind: 'yes' }
+  | { kind: 'no' }
 
 export type Heard =
   | { kind: 'instant'; cmd: Instant }
@@ -27,8 +30,20 @@ const VIEW_WORDS: Record<string, 'map' | 'list' | 'canvas'> = {
   canvas: 'canvas', drawing: 'canvas', whiteboard: 'canvas', diagram: 'canvas',
 }
 
+const YES = /^(?:yes|yeah|yep|yes please|ok(?:ay)?(?: do it)?|do it|go ahead|go for it|sure|please do)$/
+const NO = /^(?:no|nope|no thanks|no thank you|not now|dismiss(?: that| it)?|skip(?: that| it)?)$/
+
+const bareWords = (raw: string) => raw.toLowerCase().replace(/[.!?,]+/g, '').replace(/\s+/g, ' ').trim()
+
+/** "yes", "do it", "go ahead"...: accepting a suggestion, said on its own. */
+export function isYes(raw: string): boolean {
+  return YES.test(bareWords(raw))
+}
+
 function instant(raw: string): Instant | null {
   const t = raw.toLowerCase().replace(/[.!?,]+$/g, '').replace(/^please\s+/, '').trim()
+  if (YES.test(bareWords(t))) return { kind: 'yes' }
+  if (NO.test(bareWords(t))) return { kind: 'no' }
   if (/^(undo|undo that|go back)$/.test(t)) return { kind: 'undo' }
   if (/^(redo|redo that)$/.test(t)) return { kind: 'redo' }
   if (/^(tick|tick that|tick it|tick that off|tick it off|mark that done|done with that)$/.test(t)) return { kind: 'tick' }

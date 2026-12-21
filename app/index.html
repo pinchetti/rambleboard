@@ -53,6 +53,7 @@
           <label class="opt">Rehearse with a recording <input type="file" id="file" accept="audio/*" /></label>
           <label class="opt">speed <select id="speed"><option>1</option><option>2</option><option>4</option></select></label>
           <label class="opt"><input type="checkbox" id="reduced" /> Reduced motion</label>
+          <label class="opt" title="After a pause, the thinking partner may offer a suggestion chip. It never changes the board unless you accept."><input type="checkbox" id="proactive" /> Partner suggests on pauses</label>
           <label class="opt">Acting as
             <select id="actor">
               <option value="person">person</option>
@@ -86,6 +87,7 @@
       <div id="cards" hidden></div>
       <div id="list" hidden></div>
       <div id="transcript" class="empty" aria-live="off"></div>
+      <div id="chips" aria-live="polite" aria-label="Suggestions"></div>
       <div id="picture" hidden><p></p><img alt="" /></div>
     </main>
     </div>

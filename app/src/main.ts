@@ -24,6 +24,10 @@ import { download, esc, stamp } from './exporter'
 import type { Instant } from './commands'
 import type { Actor, Board } from './types'
 import { DEFAULT_THEME, fontFaces, forCards, themedSvg, themeVars, type Theme } from './theme'
+import { Chips } from './chips'
+import { PartnerStream } from './partner'
+import { deckText } from './deckText'
+import { SYNTH_MARK } from './board'
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 
@@ -146,7 +150,7 @@ if (saved.view !== 'map') setView(saved.view)
 const actor = (): Actor => ($<HTMLSelectElement>('actor').value as Actor) || 'person'
 
 function runInstant(cmd: Instant): void {
-  if (cmd.kind === 'undo') store.undo()
+  if (cmd.kind === 'undo') session.undo()
   else if (cmd.kind === 'redo') store.redo()
   else if (cmd.kind === 'tick' || cmd.kind === 'untick') {
     const id = selected?.startsWith('#') ? selected : store.lastTouched
@@ -156,7 +160,13 @@ function runInstant(cmd: Instant): void {
   else if (cmd.kind === 'stop') void setListen('off')
   else if (cmd.kind === 'template') setTemplate(cmd.key)
   else if (cmd.kind === 'slide') newSlide()
-  else if (cmd.kind === 'style') {
+  else if (cmd.kind === 'yes') {
+    const t = chips.accept()
+    if (t) brain.accept(t)
+    else log('no suggestion to accept')
+  } else if (cmd.kind === 'no') {
+    if (!chips.dismiss()) log('no suggestion to dismiss')
+  } else if (cmd.kind === 'style') {
     const t = styles.find(cmd.name)
     if (t) void setStyle(t)
     else log(`no style called "${cmd.name}" yet: import it from the Style menu`)
@@ -194,7 +204,42 @@ function setTemplate(key: TemplateKey): void {
   }
 }
 
+// ── the thinking partner (slice 12): whole-deck analysis, suggestion chips ──
+
+const chips = new Chips()
+const chipsEl = $('chips')
+function paintChips(): void {
+  chipsEl.replaceChildren(
+    ...chips.list.map((c) => {
+      const el = document.createElement('div')
+      el.className = 'chip'
+      el.innerHTML = `<span class="mark">${SYNTH_MARK}</span><span class="t"></span><button class="ok" title="Do it (or say: Board, yes)">Yes</button><button class="x" title="Dismiss (or say: Board, no)" aria-label="Dismiss">×</button>`
+      el.querySelector('.t')!.textContent = c.text
+      el.querySelector<HTMLButtonElement>('.ok')!.onclick = () => {
+        const t = chips.accept(c.id)
+        if (t) brain.accept(t)
+      }
+      el.querySelector<HTMLButtonElement>('.x')!.onclick = () => chips.dismiss(c.id)
+      return el
+    }),
+  )
+}
+chips.onChange = paintChips
+/** Set from /api/health: the service has a partner model switched on. */
+let partnerOn = false
+const proactiveBox = $<HTMLInputElement>('proactive')
+proactiveBox.checked = localStorage.getItem('rb-proactive') !== 'off'
+proactiveBox.addEventListener('change', () => localStorage.setItem('rb-proactive', proactiveBox.checked ? 'on' : 'off'))
+
 const brain = new Brain(store, {
+  partner: {
+    on: () => partnerOn,
+    proactive: () => proactiveBox.checked,
+    chips: () => chips.list.length,
+    deck: () => deckText(deck, store.board),
+    stream: (pause) =>
+      new PartnerStream({ session, suggest: (t) => void chips.add(t), card: (p) => requestCard(p), log }, { pause }),
+  },
   view: () => view,
   voice: () => theme().voice ?? '',
   run: runInstant,
@@ -215,6 +260,7 @@ function shootSoon(): void {
 
 session.onChange((e) => {
   if (e === 'opened') {
+    chips.clear() // suggestions were about the slide that was open
     typed.stop() // a demo or pasted lines stop at the slide they started on
     camera.cancel()
     select(null)
@@ -646,7 +692,7 @@ $('line').addEventListener('paste', (e) => {
 $('view-map').addEventListener('click', () => setView('map'))
 $('view-list').addEventListener('click', () => setView('list'))
 $('view-canvas').addEventListener('click', () => setView('canvas'))
-$('undo').addEventListener('click', () => store.undo())
+$('undo').addEventListener('click', () => session.undo())
 $('redo').addEventListener('click', () => store.redo())
 $('clear').addEventListener('click', () => {
   typed.stop()
@@ -702,7 +748,7 @@ window.addEventListener('keydown', (e) => {
     }
     return
   }
-  if (k === 'z') store.undo()
+  if (k === 'z') session.undo()
   else if (k === 'Z' || k === 'y') store.redo()
   else if (k === 't' || k === 'T') runInstant({ kind: 'tick' })
   else if (k === 'l' || k === 'L') setView('list')
@@ -736,9 +782,11 @@ async function poll(): Promise<void> {
   if (!h) {
     statusState.stt = 'service not running'
     statusState.model = 'offline (type to add)'
+    partnerOn = false
   } else {
     statusState.stt = h.stt.ready ? `ready (${h.stt.model})` : h.stt.error ? `error: ${h.stt.error}` : 'loading…'
-    statusState.model = `${h.model.provider} ${h.model.board}`
+    statusState.model = `${h.model.provider} ${h.model.board}${h.model.partner ? ` + partner ${h.model.partner}` : ''}`
+    partnerOn = !!h.model.partner
   }
   const u = await usage()
   statusState.cost = u && u.calls ? ` · ${u.calls} calls${u.cost_per_hour != null ? `, $${u.cost.toFixed(4)} so far` : ''}` : ''
@@ -793,4 +841,4 @@ function loop(now: number): void {
 requestAnimationFrame(loop)
 
 // Handy for testing from the console.
-;(window as unknown as { rb: unknown }).rb = { store, session, camera, styles, map, canvas, list, brain, listener, typed, stream: (ls: string[], gap: number) => typed.stream(ls, gap), setView, runLine, deck, goTo, newSlide, setStyle, allStyles: () => styles.all(), deckHtml: () => deckHtml(deckTitle(), slidesNow(), deck.theme), pptx: async () => { const m = await import('./pptx'); return m.pptxDeck(deckTitle(), slidesNow(), m.browserRasterize, theme()) } }
+;(window as unknown as { rb: unknown }).rb = { store, session, camera, styles, map, canvas, list, brain, chips, listener, typed, stream: (ls: string[], gap: number) => typed.stream(ls, gap), setView, runLine, deck, goTo, newSlide, setStyle, allStyles: () => styles.all(), deckHtml: () => deckHtml(deckTitle(), slidesNow(), deck.theme), pptx: async () => { const m = await import('./pptx'); return m.pptxDeck(deckTitle(), slidesNow(), m.browserRasterize, theme()) } }

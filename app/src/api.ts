@@ -12,6 +12,28 @@ export interface OpsRequest {
   voice?: string
 }
 
+/** A call to the thinking partner (slice 12): the whole deck, the conversation, and either an instruction or a pause. */
+export interface PartnerRequest {
+  trigger: 'directed' | 'pause'
+  deck: string
+  earlier: string
+  instruction?: string
+  voice?: string
+}
+
+/** Streams the partner's reply, like streamOps. */
+export async function streamPartner(req: PartnerRequest, onText: (chunk: string) => void, signal?: AbortSignal): Promise<void> {
+  const r = await fetch('/api/partner', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(req), signal })
+  if (!r.ok || !r.body) throw new Error(`partner call failed (${r.status})`)
+  const reader = r.body.getReader()
+  const dec = new TextDecoder()
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    onText(dec.decode(value, { stream: true }))
+  }
+}
+
 /** Streams the model's reply; onText gets each chunk as it arrives. */
 export async function streamOps(req: OpsRequest, onText: (chunk: string) => void, signal?: AbortSignal): Promise<void> {
   const r = await fetch('/api/ops', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(req), signal })
@@ -49,7 +71,7 @@ export async function cardFile(file: string): Promise<string> {
 
 export interface Health {
   stt: { ready: boolean; model: string; error: string | null }
-  model: { provider: string; board: string; card: string }
+  model: { provider: string; board: string; card: string; partner?: string | null }
 }
 
 export async function health(): Promise<Health | null> {

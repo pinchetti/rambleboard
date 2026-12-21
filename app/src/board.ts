@@ -9,6 +9,14 @@ export const MAX_TEXT = 120
 export const MAX_DEPTH = 5
 const HISTORY = 500
 
+/** Marks the model's own synthesis (an insight) wherever an item is shown (slice 12). */
+export const SYNTH_MARK = '✦'
+
+/** An item's text as shown: insights carry the mark. */
+export function shownText(item: Pick<Item, 'text' | 'synth'>): string {
+  return item.synth ? `${SYNTH_MARK} ${item.text}` : item.text
+}
+
 export function catKey(name: string): string {
   return name.trim().toLowerCase().replace(/\s+/g, ' ')
 }
@@ -237,7 +245,7 @@ export function applyOp(board: Board, op: Op, actor: Actor, aliases: Aliases = n
       }
       const catKeyOf = parent ? parent.category : ensureCategory(b, op.category?.trim() || OTHER).key
       const id = `#${b.nextId++}`
-      b.items.push({ id, text, category: catKeyOf, ticked: false, notes: [], createdBy: actor, ...(parent ? { parent: parent.id } : {}) })
+      b.items.push({ id, text, category: catKeyOf, ticked: false, notes: [], createdBy: actor, ...(parent ? { parent: parent.id } : {}), ...(op.synth ? { synth: true as const } : {}) })
       if (op.alias) aliases.set(op.alias, id)
       return { ok: true, board: b, created: id, touched: id }
     }
@@ -247,6 +255,24 @@ export function applyOp(board: Board, op: Op, actor: Actor, aliases: Aliases = n
     case 'title':
       b.title = op.text.trim()
       return { ok: true, board: b }
+    case 'catrename': {
+      const c = b.categories.find((x) => x.key === catKey(op.from))
+      if (!c) return fail(`rename: no heading "${op.from}"`)
+      const name = op.to.trim()
+      if (!name || name.length > 40) return fail('rename: a heading is 1-40 characters')
+      const key = catKey(name)
+      if (key !== c.key && b.categories.some((x) => x.key === key)) return fail(`rename: there is already a heading "${name}"`)
+      for (const it of b.items) if (it.category === c.key) it.category = key
+      c.key = key
+      c.name = name
+      return { ok: true, board: b }
+    }
+    case 'newslide':
+    case 'copy':
+    case 'lens':
+    case 'suggest':
+    case 'askcard':
+      return fail(`${op.kind}: that needs the deck, not one board`)
     case 'move': {
       const r = ref(op.ref)
       if (!r.ok) return fail(`move: ${r.error}`)

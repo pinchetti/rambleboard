@@ -10,7 +10,7 @@ from typing import AsyncIterator
 
 from anthropic import AsyncAnthropic
 
-from prompts import BOARD_SYSTEM, CARD_SYSTEM, STYLE_SYSTEM
+from prompts import BOARD_SYSTEM, CARD_SYSTEM, PARTNER_SYSTEM, STYLE_SYSTEM
 from settings import PRICES, ROOT, Settings
 
 LOG_DIR = ROOT / "server" / "logs"
@@ -76,6 +76,28 @@ class Model:
                 yield text
             final = await stream.get_final_message()
         self._log("board", self.s.board_model, final.usage, (time.perf_counter() - t0) * 1000, final.stop_reason)
+        if final.stop_reason == "refusal":
+            raise ModelError("the model declined this request")
+
+    # ── the thinking partner (slice 12) ──────────────────────────────
+
+    async def partner_ops(self, user_msg: str, trigger: str) -> AsyncIterator[str]:
+        """The partner's ops, streamed. No tools: its only outputs are op lines (and, through
+        `card`, a request for a sandboxed card)."""
+        if self.client is None:
+            return
+        t0 = time.perf_counter()
+        async with self.client.messages.stream(
+            model=self.s.partner_model,
+            max_tokens=4000 if trigger == "directed" else 400,
+            system=[{"type": "text", "text": PARTNER_SYSTEM, "cache_control": {"type": "ephemeral"}}],
+            messages=[{"role": "user", "content": user_msg}],
+            **self.s.partner_extra,
+        ) as stream:
+            async for text in stream.text_stream:
+                yield text
+            final = await stream.get_final_message()
+        self._log("partner", self.s.partner_model, final.usage, (time.perf_counter() - t0) * 1000, final.stop_reason)
         if final.stop_reason == "refusal":
             raise ModelError("the model declined this request")
 
