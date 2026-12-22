@@ -298,7 +298,7 @@ const COMIC = 'Comic Sans MS, Segoe Print, Chalkboard SE, cursive'
 /**
  * Rambleboard's page: comic speech bubbles of various sizes, overlapping, saying "Ramble",
  * "Blah blah" or "Blah blah blah" (three Blahs stacked, so nearly square). Two shades of the
- * paper: bubbles in one, outline and words in the other.
+ * paper: the bubbles a light one (half the usual pattern shade), outline and words the darker one.
  */
 function bubblesSvg(a: string, b: string): string {
   const r = rng(31), W = 720, H = 720
@@ -346,9 +346,7 @@ export function backdropCss(t: Theme): string {
   const l = t.look ?? {}
   const p: Pattern = l.pattern ?? (l.ruled || l.leather ? 'none' : 'blobs')
   if (p === 'none') return ''
-  // Rambleboard's bubbles are busier than blobs, so they sit half as far from the paper.
-  const k = p === 'bubbles' ? 0.5 : 1
-  const a = shade(t.colors.paper, t.colors.ink, 0.03, k), b = shade(t.colors.paper, t.colors.ink, 0.06, k)
+  const a = shade(t.colors.paper, t.colors.ink, 0.03), b = shade(t.colors.paper, t.colors.ink, 0.06)
   if (p === 'cork')
     return (
       `main,.frame{background-color:${CORK.base};background-image:${dataUri(corkSvg())}}` +
@@ -358,7 +356,7 @@ export function backdropCss(t: Theme): string {
     )
   if (p === 'skyline')
     return `main,.frame{background-image:${dataUri(skylineSvg(t))};background-repeat:repeat-x;background-position:left bottom;background-size:auto min(70%,520px)}`
-  const svg = p === 'facets' ? facetsSvg(a, b) : p === 'chalk' ? chalkSvg(a, b) : p === 'bubbles' ? bubblesSvg(a, b) : blobsSvg(a, b)
+  const svg = p === 'facets' ? facetsSvg(a, b) : p === 'chalk' ? chalkSvg(a, b) : p === 'bubbles' ? bubblesSvg(shade(t.colors.paper, t.colors.ink, 0.03, 0.5), b) : blobsSvg(a, b)
   return `main,.frame{background-image:${dataUri(svg)}}`
 }
 
