@@ -61,9 +61,14 @@ cd app && npm run dev                          # the board, http://127.0.0.1:518
 - [ ] If the scribe draws links nobody said, switch to **Scribe** only for intake and remove them with `remove R2`; note the speech for tuning.
 
 **Cards**
-- [ ] Say "Board, show me how a context window fills up" (or **Card…**). A placeholder appears at once; the card arrives in 10–40 seconds.
-- [ ] **Card library** puts a ready-made card up instantly. Use these for anything you know you'll want; generated cards are the backup, not the plan.
-- [ ] Close a card with ×. Drag its green bar to move it, the corner to resize.
+- [ ] Say "Board, create a card showing how a context window fills up" (or "Board, animate…", or **Card…**). "drawing… 1 s" appears at once; the card arrives in 10–40 seconds, on the slide you asked from even if you have moved on.
+- [ ] **Card… → Ready-made** puts a prepared card up instantly. Use these for anything you know you'll want; generated cards are the backup, not the plan.
+- [ ] Close a card with ×. Drag its green bar to move it, any edge or corner to resize. The map moves over to make room.
+
+**Dragging (slice 15)**
+- [ ] On the map, drag a heading: its items come along. Drag an item into open space: it stays there. Drop it in a list or on a heading: it is filed there (a line shows where).
+- [ ] Keep talking after rearranging: nothing you placed moves. Right-click → **Put it back** or **Tidy the map**.
+- [ ] In the list (`L`), drag rows and headings to reorder them.
 
 ## 5. Things that go wrong, and what to do
 

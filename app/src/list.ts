@@ -1,4 +1,4 @@
-import type { Board, Item } from './types'
+import type { Board, Item, Op } from './types'
 import { alsoIn, itemsInOrder, shownText } from './board'
 
 /** The same items as the mind map, as a grouped checklist. */
@@ -7,9 +7,99 @@ export class ListView {
   onTick: (id: string, ticked: boolean) => void = () => {}
   onSelect: (key: string | null) => void = () => {}
 
-  constructor(private el: HTMLElement) {}
+  /** A row or heading was dragged to another place (slice 15). */
+  onArrange: (op: Op) => void = () => {}
+  private board: Board | null = null
+  private drag: { key: string; el: HTMLElement; sx: number; sy: number; moved: boolean; op: Op | null } | null = null
+  /** The newest board that arrived while something was being dragged. */
+  private waiting: { board: Board; selected: string | null } | null = null
+
+  constructor(private el: HTMLElement) {
+    const win = el.ownerDocument.defaultView!
+    win.addEventListener('pointermove', (e) => this.dragMove(e))
+    win.addEventListener('pointerup', () => this.dragEnd(true))
+    win.addEventListener('pointercancel', () => this.dragEnd(false))
+    // The click that ends a drag isn't a selection.
+    el.addEventListener(
+      'click',
+      (e) => {
+        if (!this.justDropped) return
+        e.stopPropagation()
+        e.preventDefault()
+      },
+      true,
+    )
+  }
+
+  private justDropped = false
+
+  private grab(el: HTMLElement, key: string): void {
+    el.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 || (e.target as Element).closest('button')) return
+      this.drag = { key, el, sx: e.clientX, sy: e.clientY, moved: false, op: null }
+    })
+  }
+
+  private dragMove(e: PointerEvent): void {
+    const d = this.drag
+    if (!d) return
+    if (!d.moved) {
+      if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 5) return
+      d.moved = true
+      d.el.classList.add('held')
+      this.el.classList.add('dragging')
+    }
+    this.unmark()
+    d.op = this.dropAt(e.clientX, e.clientY, d.key)
+  }
+
+  private unmark(): void {
+    for (const x of this.el.querySelectorAll('.drop-before, .drop-after')) x.classList.remove('drop-before', 'drop-after')
+  }
+
+  /** The change a drop here means; the row or heading it lands by is marked. */
+  private dropAt(x: number, y: number, key: string): Op | null {
+    const secs = [...this.el.querySelectorAll<HTMLElement>('section')]
+    const off = (r: DOMRect) => Math.hypot(Math.max(0, r.left - x, x - r.right), Math.max(0, r.top - y, y - r.bottom))
+    if (!secs.length) return null
+    const i = secs.reduce((best, s, k) => (off(s.getBoundingClientRect()) < off(secs[best].getBoundingClientRect()) ? k : best), 0)
+    const head = (s: HTMLElement | undefined) => s?.querySelector<HTMLElement>('h2')
+    const cat = this.board?.categories.find((c) => `cat:${c.key}` === head(secs[i])?.dataset.key)
+    if (!cat) return null
+    const middle = (el: Element) => {
+      const r = el.getBoundingClientRect()
+      return (r.top + r.bottom) / 2
+    }
+    if (key.startsWith('cat:')) {
+      const above = y < middle(secs[i])
+      secs[i].classList.add(above ? 'drop-before' : 'drop-after')
+      return { kind: 'catorder', ref: key, before: head(above ? secs[i] : secs[i + 1])?.dataset.key ?? null }
+    }
+    const rows = [...secs[i].querySelectorAll<HTMLElement>('li[data-key]:not(.also)')]
+    const next = rows.find((r) => y < middle(r))
+    if (next) next.classList.add('drop-before')
+    else (rows[rows.length - 1] ?? head(secs[i])!).classList.add('drop-after')
+    return { kind: 'order', ref: key, category: cat.name, before: next?.dataset.key ?? null }
+  }
+
+  private dragEnd(drop: boolean): void {
+    const d = this.drag
+    this.drag = null
+    if (!d?.moved) return
+    this.justDropped = true
+    setTimeout(() => (this.justDropped = false), 0)
+    d.el.classList.remove('held')
+    this.el.classList.remove('dragging')
+    this.unmark()
+    const late = this.waiting
+    this.waiting = null
+    if (late) this.render(late.board, late.selected)
+    if (drop && d.op) this.onArrange(d.op)
+  }
 
   render(board: Board, selected: string | null): void {
+    if (this.drag?.moved) return void (this.waiting = { board, selected })
+    this.board = board
     const doc = this.el.ownerDocument
     const wrap = doc.createElement('div')
     wrap.className = 'list-inner'
@@ -24,6 +114,7 @@ export class ListView {
       h2.dataset.key = `cat:${c.key}`
       h2.classList.toggle('linked', !!c.link)
       if (selected === `cat:${c.key}`) h2.classList.add('selected')
+      this.grab(h2, `cat:${c.key}`)
       h2.addEventListener('click', () => this.onSelect(`cat:${c.key}`))
       sec.append(h2)
       const ul = doc.createElement('ul')
@@ -65,6 +156,7 @@ export class ListView {
         }
         li.append(id)
         li.addEventListener('click', () => this.onSelect(it.id))
+        if (!also) this.grab(li, it.id)
         ul.append(li)
         // Relations show under the item they start from (slice 14), in its own category only.
         if (!also)

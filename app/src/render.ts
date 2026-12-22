@@ -1,4 +1,5 @@
-import type { Board } from './types'
+import type { Board, Op } from './types'
+import { applyPins, dropAt, isFree, pinFor, type Drop, type DropCat, type Room } from './arrange'
 import { AnimQueue, TICK_MS, type Task } from './anim'
 import { drawn, drawTask, svg, undrawn, writeTask, markLink } from './hand'
 import { mindmapLayout, type Pos } from './layout'
@@ -80,6 +81,16 @@ export class MindMapRenderer {
   /** Words shown as icons (slice 13). Only how the board is shown: the board keeps its words. */
   private icons = false
   onSelect: (key: string | null) => void = () => {}
+  /** Something was dragged and dropped (slice 15): the change to make to the board. */
+  onArrange: (op: Op) => void = () => {}
+  private board: Board | null = null
+  /** Where the last render put everything, and which items are out of their column. */
+  private placed = new Map<string, Pos>()
+  private loose = new Set<string>()
+  private drag: { key: string; sx: number; sy: number; moved: boolean; from: Map<string, XY>; drop: Drop | null } | null = null
+  private dropLine: SVGPathElement
+  /** The part of the view the map keeps to; cards may cover the rest. */
+  private room: Room = { x: 0, y: 0, w: 1, h: 1 }
 
   constructor(private root: SVGSVGElement) {
     this.connLayer = svg('g', { class: 'conns' })
@@ -97,9 +108,14 @@ export class MindMapRenderer {
     this.nodeLayer = svg('g', { class: 'nodes' })
     this.measureEl = svg('text', { class: 'measure', x: '-9999', y: '-9999' })
     root.append(this.connLayer, this.flowLayer, this.relLayer, this.nodeLayer, this.labelLayer, this.measureEl)
+    this.dropLine = svg('path', { class: 'drop-line' })
+    root.append(this.dropLine)
     root.addEventListener('pointerdown', (e) => {
       if (e.target === root) this.onSelect(null)
     })
+    window.addEventListener('pointermove', (e) => this.dragMove(e))
+    window.addEventListener('pointerup', (e) => this.dragEnd(e))
+    window.addEventListener('pointercancel', () => this.dragEnd(null))
     this.applyView()
   }
 
@@ -218,6 +234,7 @@ export class MindMapRenderer {
     g.addEventListener('pointerdown', (e) => {
       e.stopPropagation()
       this.onSelect(key)
+      this.dragStart(e, key)
     })
     this.nodeLayer.append(g)
     let conn: SVGPathElement | undefined
@@ -254,6 +271,7 @@ export class MindMapRenderer {
     this.rels.clear()
     this.graphPrev = undefined
     this.selected = null
+    this.stopDrag()
   }
 
   private hide(n: NodeView): void {
@@ -348,6 +366,7 @@ export class MindMapRenderer {
 
   /** Bring the screen in line with the board. instant = no animation (undo, redo, reload). */
   render(board: Board, instant = false): void {
+    this.board = board
     const live = new Set<string>(['root'])
 
     const root = this.nodes.get('root')
@@ -399,7 +418,10 @@ export class MindMapRenderer {
     for (const n of [...this.nodes.values()]) if (!live.has(n.key)) this.leave(n)
     if (this.selected && !this.nodes.has(this.selected)) this.select(null)
 
-    const pos = this.layout(board)
+    const mirror = shape === 'radial'
+    const { pos, loose } = isFree(shape) ? applyPins(this.layout(board), board, shape, mirror) : { pos: this.layout(board), loose: new Set<string>() }
+    this.placed = pos
+    this.loose = loose
     const now = performance.now()
     for (const n of this.nodes.values()) {
       const p = pos.get(n.key)
@@ -582,11 +604,14 @@ export class MindMapRenderer {
   }
 
   private setTarget(n: NodeView, p: Pos, now: number, title: Pos = { x: 0, y: 0, side: 1 }): void {
+    if (this.drag?.moved && this.drag.from.has(n.key)) return // it is in someone's hand
     const isNew = n.t0 === 0
     // A bubble's tail points back to the title.
     const tail = n.bubble ? { x: (p.x < title.x ? -1 : 1) as 1 | -1, up: p.y > title.y + 4 } : undefined
     n.link = p.link
     if (n.side !== p.side || n.tail?.x !== tail?.x || n.tail?.up !== tail?.up) {
+      // Turning an item round changes which edge its place is measured from: keep the box still.
+      if (n.kind === 'item' && n.side !== p.side && n.t0) n.cur = { x: n.cur.x + n.side * n.w, y: n.cur.y }
       n.side = p.side
       n.tail = tail
       this.geometry(n)
@@ -614,6 +639,7 @@ export class MindMapRenderer {
   // ── camera ───────────────────────────────────────────────────────────
 
   private fitCamera(): void {
+    if (this.drag?.moved) return
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
     for (const n of this.nodes.values()) {
       if (n.g.classList.contains('unplaced')) continue
@@ -628,14 +654,132 @@ export class MindMapRenderer {
     }
     if (!isFinite(x0)) return
     const pad = 60
-    let w = Math.max(1100, x1 - x0 + pad * 2)
-    let h = Math.max(600, y1 - y0 + pad * 2)
+    const all = this.room.w === 1 && this.room.h === 1
+    let w = Math.max(all ? 1100 : 700, x1 - x0 + pad * 2) / this.room.w
+    let h = Math.max(all ? 600 : 400, y1 - y0 + pad * 2) / this.room.h
     const rect = this.root.getBoundingClientRect()
     const aspect = rect.width > 0 && rect.height > 0 ? rect.width / rect.height : 16 / 9
     if (w / h > aspect) h = w / aspect
     else w = h * aspect
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2
-    this.target = { x: cx - w / 2, y: cy - h / 2, w, h }
+    this.target = { x: cx - (this.room.x + this.room.w / 2) * w, y: cy - (this.room.y + this.room.h / 2) * h, w, h }
+  }
+
+  /** Keep to this part of the view (slice 15: beside the cards). */
+  setRoom(r: Room): void {
+    this.room = r
+    this.fitCamera()
+  }
+
+  // ── dragging (slice 15) ──────────────────────────────────────────────
+
+  private get shape() {
+    return (TEMPLATES[this.board?.template ?? 'mindmap'] ?? TEMPLATES.mindmap).shape
+  }
+
+  /** Map units per screen pixel. */
+  private perPixel(): number {
+    const r = this.root.getBoundingClientRect()
+    return r.width && r.height ? Math.max(this.view.w / r.width, this.view.h / r.height) : 1
+  }
+
+  private dragStart(e: PointerEvent, key: string): void {
+    if (e.button !== 0 || !this.board || key === 'root') return
+    // In columns and steps the headings have their places; the list reorders them.
+    if (key.startsWith('cat:') && !isFree(this.shape)) return
+    this.drag = { key, sx: e.clientX, sy: e.clientY, moved: false, from: new Map(), drop: null }
+  }
+
+  /** What moves with it: a heading's items; what sits under an item, unless that was placed by itself. */
+  private carried(key: string): string[] {
+    const b = this.board!
+    if (key.startsWith('cat:')) return [key, ...b.items.filter((i) => `cat:${i.category}` === key).map((i) => i.id)]
+    const pins = b.pins?.[this.shape] ?? {}
+    const out = new Set([key])
+    const item = b.items.find((i) => i.id === key)
+    for (const { item: it } of item ? itemsInOrder(b, item.category) : []) if (it.parent && out.has(it.parent) && !pins[it.id]) out.add(it.id)
+    return [...out]
+  }
+
+  private dragMove(e: PointerEvent): void {
+    const d = this.drag
+    if (!d) return
+    if (!d.moved) {
+      if (Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 5) return
+      d.moved = true
+      for (const k of this.carried(d.key)) {
+        const n = this.nodes.get(k)
+        if (!n) continue
+        d.from.set(k, { ...n.cur })
+        n.g.classList.add('held')
+      }
+      this.root.classList.add('dragging')
+      this.target = { ...this.view }
+    }
+    const k = this.perPixel()
+    const dx = (e.clientX - d.sx) * k, dy = (e.clientY - d.sy) * k
+    for (const [key, at] of d.from) {
+      const n = this.nodes.get(key)
+      if (!n) continue
+      n.cur = { x: at.x + dx, y: at.y + dy }
+      n.from = { ...n.cur }
+      n.to = { ...n.cur }
+      n.g.setAttribute('transform', `translate(${n.cur.x.toFixed(1)} ${n.cur.y.toFixed(1)})`)
+    }
+    d.drop = d.key.startsWith('#') ? this.dropHere(d.key) : null
+    const m = d.drop?.mark
+    if (m) this.dropLine.setAttribute('d', `M ${m.x0.toFixed(1)} ${m.y0.toFixed(1)} L ${m.x1.toFixed(1)} ${m.y1.toFixed(1)}`)
+    else this.dropLine.removeAttribute('d')
+  }
+
+  /** What letting go of an item here would do: a place in a list, or null for "it stays here". */
+  private dropHere(key: string): Drop | null {
+    const n = this.nodes.get(key), b = this.board!
+    const own = b.items.find((i) => i.id === key)?.category
+    if (!n || !own) return null
+    const held = this.drag!.from
+    const cats: DropCat[] = []
+    for (const c of b.categories) {
+      const h = this.nodes.get(`cat:${c.key}`), hp = this.placed.get(`cat:${c.key}`)
+      if (!hp && this.shape !== 'sequence') continue
+      const items = itemsInOrder(b, c.key).flatMap(({ item }) => {
+        const p = this.placed.get(item.id), v = this.nodes.get(item.id)
+        return p && v && !held.has(item.id) && !this.loose.has(item.id) ? [{ id: item.id, x: p.x, y: p.y, w: v.w, side: p.side }] : []
+      })
+      cats.push({ key: c.key, x: hp?.x ?? 0, y: hp?.y ?? 0, w: h?.w ?? 0, side: hp?.side ?? 1, items })
+    }
+    return dropAt(this.shape, cats, { x: this.midX(n), y: n.cur.y, w: n.w }, own)
+  }
+
+  private dragEnd(e: PointerEvent | null): void {
+    const d = this.drag
+    if (!d) return
+    if (!d.moved) return void (this.drag = null)
+    if (e) this.dragMove(e)
+    const n = this.nodes.get(d.key), b = this.board
+    const drop = d.drop
+    this.stopDrag()
+    if (e && n && b) {
+      const own = b.items.find((i) => i.id === d.key)
+      const heading = own && this.placed.get(`cat:${own.category}`)
+      if (drop) {
+        const name = b.categories.find((c) => c.key === drop.category)?.name
+        if (name) this.onArrange({ kind: 'order', ref: d.key, category: name, before: drop.before })
+      } else if (d.key.startsWith('cat:')) {
+        this.onArrange({ kind: 'pin', ref: d.key, shape: this.shape, pin: { x: Math.round(n.cur.x), y: Math.round(n.cur.y), s: 1 } })
+      } else if (heading && isFree(this.shape)) {
+        this.onArrange({ kind: 'pin', ref: d.key, shape: this.shape, pin: pinFor({ x: this.midX(n), y: n.cur.y }, n.w, heading, this.shape === 'radial') })
+      }
+    }
+    // Whatever came of it, everything glides to where the board says it is.
+    if (this.board) this.render(this.board)
+  }
+
+  private stopDrag(): void {
+    for (const k of this.drag?.from.keys() ?? []) this.nodes.get(k)?.g.classList.remove('held')
+    this.drag = null
+    this.root.classList.remove('dragging')
+    this.dropLine.removeAttribute('d')
   }
 
   private applyView(): void {
@@ -672,7 +816,14 @@ export class MindMapRenderer {
         n.conn.setAttribute('d', rake(this.leftX(p) + 8, p.cur.y + this.halfH(p), n.cur.x, n.cur.y))
         continue
       }
-      const side = n.kind === 'cat' ? n.side : p.side
+      // A heading put above or below the title hangs from its edge there, not round from its side.
+      if (n.kind === 'cat' && this.board?.pins?.[this.shape]?.[n.key] && Math.abs(n.cur.x - p.cur.x) < p.w / 2 && Math.abs(n.cur.y - p.cur.y) > ROOT_RY + CAT_H / 2) {
+        const [up, low] = n.cur.y > p.cur.y ? [p, n] : [n, p]
+        n.conn.setAttribute('d', connectorDown(up.cur.x, up.cur.y + this.halfH(up), low.cur.x, low.cur.y - this.halfH(low)))
+        continue
+      }
+      // An item leaves its heading on the side it sits on, which a person may have changed.
+      const side = n.kind === 'cat' || p.kind === 'cat' ? n.side : p.side
       const a = this.outPoint(p, side)
       const b = this.inPoint(n)
       n.conn.setAttribute('d', connector(a.x, a.y, b.x, b.y))

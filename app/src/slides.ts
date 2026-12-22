@@ -4,6 +4,7 @@
  */
 import { sandboxed } from './cards'
 import { esc, standaloneSvg } from './exporter'
+import { CANVAS_H, CANVAS_W } from './geometry'
 import type { Board, NewSlide, Slide } from './types'
 import { deckPlayer } from './deckPlayer'
 import { DEFAULT_THEME, backdropCss, fontFaces, themedSvg, themeVars, type Theme } from './theme'
@@ -11,18 +12,28 @@ import { DEFAULT_THEME, backdropCss, fontFaces, themedSvg, themeVars, type Theme
 /** Slides are stored this wide; the height follows the view's shape. */
 export const SLIDE_W = 1600
 
+/**
+ * A slide's cards as fractions of its picture, where they float on screen: over the drawing when
+ * there is one, else over the map (slice 15). Only the picture's shape (vw : vh) matters.
+ */
+export function cardBoxes(board: Board, view: 'map' | 'canvas', vw: number, vh: number): Slide['cards'] {
+  if (view !== (board.shapes.length ? 'canvas' : 'map')) return []
+  const k = Math.min(vw / CANVAS_W, vh / CANVAS_H)
+  const left = (vw - CANVAS_W * k) / 2, top = (vh - CANVAS_H * k) / 2
+  return board.cards
+    .filter((c) => c.status === 'ready')
+    .map((c) => ({ x: (left + c.x * k) / vw, y: (top + c.y * k) / vh, w: (c.w * k) / vw, h: (c.h * k) / vh, html: c.html }))
+}
+
+/** The cards for a picture already taken. */
+export const cardsFor = (board: Board, s: Slide): Slide['cards'] => cardBoxes(board, s.view, s.w, s.h)
+
 /** A frozen copy of an on-screen view. Settle its animations first so nothing is half drawn. */
 export function snapshot(svgEl: SVGSVGElement, view: 'map' | 'canvas', title: string, board: Board): NewSlide {
   const vb = svgEl.viewBox.baseVal
   const vw = vb && vb.width ? vb.width : 1600, vh = vb && vb.height ? vb.height : 900
   const w = SLIDE_W, h = Math.round((SLIDE_W * vh) / vw)
-  const cards =
-    view === 'canvas'
-      ? board.cards
-          .filter((c) => c.status === 'ready')
-          // Canvas units to fractions of the view, so the deck can place them over the picture.
-          .map((c) => ({ x: (c.x - (vb?.x ?? 0)) / vw, y: (c.y - (vb?.y ?? 0)) / vh, w: c.w / vw, h: c.h / vh, html: c.html }))
-      : []
+  const cards = cardBoxes(board, view, vw, vh)
   // The "just added" highlight is for the live board, not for a slide.
   const svg = standaloneSvg(svgEl, w, h).replace(/(class="[^"]*?)\s*\bfresh\b/g, '$1')
   return { title, view, svg, w, h, cards, links: linkBoxes(svgEl, vb?.x ?? 0, vb?.y ?? 0, vw, vh) }

@@ -39,8 +39,7 @@
         <button id="redo" title="Redo (Shift+Z)">Redo</button>
       </div>
       <div class="group">
-        <button id="card" title="Ask for a free-form explainer card (or say: Board, show me …)">Card…</button>
-        <select id="library" title="Put a ready-made card on the canvas"><option value="">Card library</option></select>
+        <button id="card" title="Make an explainer or animation, or take a ready-made one (or say: Board, create a card showing …)">Card…</button>
       </div>
       <div class="group">
         <select id="style" title="The board's style: colours, fonts and brand voice, carried into slides and exports (or say: Board, use the … style)"></select>
@@ -100,6 +99,7 @@
       <div id="picture" hidden><p></p><img alt="" /></div>
     </main>
     </div>
+    <dialog id="card-box" aria-label="New card"></dialog>
     <div id="ctx" class="ctx" role="menu" hidden></div>
 
     <form id="input" autocomplete="off">

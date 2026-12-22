@@ -1,4 +1,4 @@
-import type { TemplateKey } from './templates'
+import type { LayoutShape, TemplateKey } from './templates'
 
 /** Who caused a change. Only people may remove things. */
 export type Actor = 'person' | 'model'
@@ -79,6 +79,8 @@ export interface Card {
   status: 'generating' | 'ready' | 'failed'
   html: string
   error?: string
+  /** When it was asked for (ms since 1970): the seconds shown while it is made. */
+  startedAt?: number
   x: number
   y: number
   w: number
@@ -103,6 +105,16 @@ export interface Slide {
   links?: { x: number; y: number; w: number; h: number; page: string }[]
 }
 
+/**
+ * Where a person put something on the map (slice 15). A heading: its place. An item: its near
+ * edge, measured outwards from its heading; `s` is -1 when it sits on the heading's inner side.
+ */
+export interface Pin {
+  x: number
+  y: number
+  s: 1 | -1
+}
+
 export interface Board {
   title: string
   /** How the map view lays items out (templates.ts). */
@@ -115,6 +127,8 @@ export interface Board {
   relations: Relation[]
   cards: Card[]
   slides: Slide[]
+  /** Hand placements by layout, then by ref ("#3", "cat:money"). */
+  pins: Partial<Record<LayoutShape, Record<string, Pin>>>
   /** Ids that no longer exist, with the reason: lets us refuse stale references clearly. */
   gone: Record<string, string>
   nextId: number
@@ -161,6 +175,13 @@ export type Op =
   | { kind: 'place'; ref: string; x: number; y: number; w?: number; h?: number }
   | { kind: 'card'; card: NewCard }
   | { kind: 'cardset'; ref: string; status: Card['status']; html?: string; error?: string }
+  /** Put a heading or item somewhere on the map; null: back where the layout has it. */
+  | { kind: 'pin'; ref: string; shape: LayoutShape; pin: Pin | null }
+  /** Drop every placement in one layout. */
+  | { kind: 'tidy'; shape: LayoutShape }
+  /** File an item (with what is under it) before another, at that one's level; null: last under the heading. */
+  | { kind: 'order'; ref: string; category: string; before: string | null }
+  | { kind: 'catorder'; ref: string; before: string | null }
   | { kind: 'slide'; slide: NewSlide }
   | { kind: 'slidetitle'; ref: string; title: string }
   /** Point a label (#3, cat:money, S2) at another slide, or (page null) stop pointing. */

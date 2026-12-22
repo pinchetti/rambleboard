@@ -84,6 +84,8 @@ label S4 "Users" icon=users
 
 CARD_SYSTEM = """You make one small, self-contained HTML explainer or animation for a live whiteboard. It appears in a sandboxed iframe about 640x400 pixels, during a talk to small-business owners who are not technical.
 
+The whiteboard is Rambleboard: it listens to a talk and turns it into a mind map, lists and drawings. If you are asked to explain its "card" feature, a card is this: say "Board, create a card showing ..." and a small picture, animation or explainer like yours appears on the board.
+
 Reply with ONE complete HTML document and nothing else: start with <!doctype html>, end with </html>. No code fences, no commentary.
 
 Rules:

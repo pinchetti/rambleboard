@@ -1,6 +1,6 @@
 import { LineStream, type Store } from './board'
 import { boardText } from './boardText'
-import { classify, isYes, type Instant } from './commands'
+import { asksForCard, classify, isYes, type Instant } from './commands'
 import { AFTER_MS, describe, ready, speechFor, type Said } from './fusion'
 import { streamOps, streamPartner, type OpsRequest, type PartnerRequest } from './api'
 
@@ -119,7 +119,8 @@ export class Brain {
     // Push-to-talk "yes" with a suggestion showing accepts it. In the room, someone saying "yes"
     // is just talk: there it takes "Board, yes".
     if (source === 'presenter' && (this.ui.partner?.chips() ?? 0) > 0 && isYes(text)) return this.ui.run({ kind: 'yes' })
-    const h = classify(text)
+    // With push-to-talk, "create a card explaining…" is a request even without "Board," (slice 15).
+    const h = classify(source === 'presenter' && asksForCard(text) ? `Board, ${text}` : text)
     if (h.kind === 'instant') return this.ui.run(h.cmd)
     if (h.kind === 'card') return this.ui.card(h.prompt)
     if (h.kind === 'directed') return this.instruct(h.instruction)

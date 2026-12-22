@@ -4,7 +4,8 @@
  * the others keep their own board and undo history until they are opened again. Everything that
  * opens, adds, renames, moves or removes a slide goes through here, so that rule lives in one place.
  */
-import { applyOp, emptyBoard, linksTo, Store, type History } from './board'
+import { applyOp, emptyBoard, linksTo, Store, withCardResult, type CardResult, type History } from './board'
+import { cardsFor } from './slides'
 import { addPage, deckSlides, deckToSave, movePage, openPage, pageOf, pageTitle, removePage, type Deck, type Page } from './deck'
 import type { Theme } from './theme'
 import type { Board, Slide } from './types'
@@ -147,6 +148,20 @@ export class DeckSession {
     }
     this.open(page.id)
     return { page, ok: !error, ...(error ? { error } : {}) }
+  }
+
+  /** A card has arrived: on the slide it was asked from, whether or not that is the open one (slice 15). */
+  settleCard(page: string, id: string, prompt: string, result: CardResult): void {
+    if (page === this.deck.current) return this.store.settleCard(id, prompt, result)
+    const p = pageOf(this.deck, page)
+    if (!p?.board) return
+    const fix = (b: Board) => withCardResult(b, id, prompt, result)
+    const h = this.histories.get(page)
+    if (h) this.histories.set(page, { past: h.past.map(fix), future: h.future.map(fix) })
+    p.board = fix(p.board)
+    // Its pictures were taken when it was left: put the card on them.
+    p.shots = p.shots.map((s) => ({ ...s, cards: cardsFor(p.board!, s) }))
+    this.emit('changed')
   }
 
   /** Any board slide's board: the open one's is the Store's. */

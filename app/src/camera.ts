@@ -15,7 +15,7 @@ export interface Lens {
 
 /** Which pictures a board gets: its map when it has labels (or nothing drawn), its drawing when it has one. */
 export function shotPlan(b: Board): ('map' | 'canvas')[] {
-  const drawing = b.shapes.length > 0 || b.cards.some((c) => c.status === 'ready')
+  const drawing = b.shapes.length > 0
   const plan: ('map' | 'canvas')[] = []
   if (b.items.length || b.categories.length || !drawing) plan.push('map')
   if (drawing) plan.push('canvas')

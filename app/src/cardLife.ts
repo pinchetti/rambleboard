@@ -1,4 +1,5 @@
 import { makeCard } from './api'
+import type { CardResult } from './board'
 import type { Store } from './board'
 import { CANVAS_H, CANVAS_W, freeSpot, overlaps, type Rect } from './geometry'
 import type { Board } from './types'
@@ -57,6 +58,8 @@ export class Cards {
     private make: CardMaker = makeCard,
     /** Called when a card lands on the board, e.g. to switch to the canvas. */
     private onPlaced: (id: string) => void = () => {},
+    /** The deck, so a card reaches the slide it was asked from even when another is open. */
+    private deck?: { readonly current: { id: string }; settleCard(page: string, id: string, prompt: string, r: CardResult): void },
   ) {}
 
   /** Ask for a generated card. Resolves once it is ready or has failed. */
@@ -74,7 +77,7 @@ export class Cards {
   async retry(id: string): Promise<void> {
     const c = this.store.board.cards.find((x) => x.id === id)
     if (!c) return
-    this.store.apply({ kind: 'cardset', ref: id, status: 'generating' }, 'person')
+    this.store.settleCard(id, c.prompt, { status: 'generating', html: '', error: undefined, startedAt: Date.now() })
     await this.fill(id, c.prompt)
   }
 
@@ -87,18 +90,19 @@ export class Cards {
   }
 
   private place(prompt: string, status: 'generating' | 'ready', html = ''): string | undefined {
-    const r = this.store.apply({ kind: 'card', card: { prompt, status, html, ...cardSpot(this.store.board) } }, 'person')
+    const r = this.store.apply({ kind: 'card', card: { prompt, status, html, ...(status === 'generating' ? { startedAt: Date.now() } : {}), ...cardSpot(this.store.board) } }, 'person')
     if (r.created) this.onPlaced(r.created)
     return r.created
   }
 
   private async fill(id: string, prompt: string): Promise<void> {
+    const page = this.deck?.current.id
+    // If the card was closed while it was being made, there is nothing to put right.
+    const settle = (r: CardResult) => (page ? this.deck!.settleCard(page, id, prompt, r) : this.store.settleCard(id, prompt, r))
     try {
-      const html = await this.make(prompt)
-      this.store.apply({ kind: 'cardset', ref: id, status: 'ready', html }, 'person')
+      settle({ status: 'ready', html: await this.make(prompt), error: undefined })
     } catch (e) {
-      // If the card was closed while it was being made, the store refuses this quietly.
-      this.store.apply({ kind: 'cardset', ref: id, status: 'failed', error: (e as Error).message }, 'person')
+      settle({ status: 'failed', html: '', error: (e as Error).message })
     }
   }
 }

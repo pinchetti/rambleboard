@@ -148,7 +148,50 @@ body.talking .listen select { background: var(--accent); color: #fff; }
 .card-body iframe { width: 100%; height: 100%; border: 0; display: block; }
 .card-msg { font: 18px var(--hand); color: var(--muted); margin: 0; padding: 12px; text-align: center; }
 .card-msg.drawing { animation: pulse 1.2s ease-in-out infinite; }
-.card-grip { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; cursor: nwse-resize; background: linear-gradient(135deg, transparent 50%, #0003 50%); }
+/* The outline is the handle: every edge and corner resizes (slice 15). */
+.card-edge { position: absolute; --g: var(--grab, 14px); touch-action: none; }
+.card-edge[data-edge="n"], .card-edge[data-edge="s"] { left: 0; right: 0; height: calc(var(--g) * 0.7); cursor: ns-resize; }
+.card-edge[data-edge="e"], .card-edge[data-edge="w"] { top: 0; bottom: 0; width: calc(var(--g) * 0.7); cursor: ew-resize; }
+.card-edge[data-edge="n"] { top: 0; height: calc(var(--g) * 0.4); }
+.card-edge[data-edge="s"] { bottom: 0; }
+.card-edge[data-edge="e"] { right: 0; }
+.card-edge[data-edge="w"] { left: 0; }
+.card-edge[data-edge="ne"], .card-edge[data-edge="nw"] { width: var(--g); height: calc(var(--g) * 0.7); top: 0; }
+.card-edge[data-edge="se"], .card-edge[data-edge="sw"] { width: calc(var(--g) * 1.4); height: calc(var(--g) * 1.4); bottom: 0; }
+.card-edge[data-edge="ne"], .card-edge[data-edge="sw"] { cursor: nesw-resize; }
+.card-edge[data-edge="nw"], .card-edge[data-edge="se"] { cursor: nwse-resize; }
+.card-edge[data-edge="ne"], .card-edge[data-edge="se"] { right: 0; }
+.card-edge[data-edge="nw"], .card-edge[data-edge="sw"] { left: 0; }
+.card-edge[data-edge="se"] { background: linear-gradient(135deg, transparent 60%, #0003 60%); }
+.card:hover, .card.dragging { border-color: var(--accent); }
+#cards.dragging iframe { pointer-events: none; }
+.card-bar { touch-action: none; }
+
+/* ── the card box ───────────────────────────────────────────────── */
+#card-box { width: min(560px, 92vw); border: 2px solid var(--ink); border-radius: 14px; padding: 18px 20px; background: #fffdf8; color: #1f2a2e; font: 15px var(--ui); }
+#card-box::backdrop { background: #0004; }
+#card-box h2 { margin: 0 0 10px; font: 22px var(--head); }
+#card-box h3 { margin: 16px 0 6px; font-size: 13px; color: #5c6a6e; }
+#card-box textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 8px 10px; border: 1px solid #0004; border-radius: 8px; resize: vertical; background: #fff; color: inherit; }
+#card-box .row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+#card-box .row span, #card-box p { font-size: 12px; color: #5c6a6e; }
+#card-box p { margin: 16px 0 0; }
+#card-box ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+#card-box button { font: inherit; padding: 6px 12px; border: 1px solid #0003; border-radius: 8px; background: #fff; color: inherit; cursor: pointer; text-align: left; }
+#card-box button:hover { border-color: var(--accent); }
+#card-box .go { background: #1f5c45; border-color: #1f5c45; color: #fff; }
+
+/* ── dragging on the map and in the list (slice 15) ─────────────── */
+#board { touch-action: none; }
+.node.item, .node.cat { cursor: grab; }
+#board.dragging, #board.dragging .node { cursor: grabbing; }
+#board .held { opacity: 0.75; }
+#board .drop-line { fill: none; stroke: var(--accent); stroke-width: 4; stroke-linecap: round; pointer-events: none; }
+#list li[data-key]:not(.also), #list h2 { cursor: grab; }
+#list.dragging, #list.dragging * { cursor: grabbing !important; user-select: none; }
+#list .held { opacity: 0.45; }
+#list .drop-before { box-shadow: 0 -3px 0 var(--accent); }
+#list .drop-after { box-shadow: 0 3px 0 var(--accent); }
 @keyframes pulse { 50% { opacity: 0.4; } }
 
 /* ── transcript strip + status ──────────────────────────────────── */
