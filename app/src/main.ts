@@ -210,6 +210,10 @@ function setTemplate(key: TemplateKey): void {
     brain.instruct(
       `The board is now a hierarchy. Where an item is clearly a detail or part of another item in the same category, move it under that item (move #N under #M). Leave the rest where they are. Don't add anything.`,
     )
+  } else if (t.shape === 'graph' && store.board.items.length > 2 && !store.board.relations.length && online) {
+    brain.instruct(
+      `The board is now a graph. Where items already on the board clearly belong to more than one category, add those memberships (also #N in "Category"); where two of them clearly connect, join them (link #A -> #B "label"). Don't add items, and don't guess.`,
+    )
   }
 }
 

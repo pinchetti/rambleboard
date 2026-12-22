@@ -1,5 +1,5 @@
 import type { Actor, Board, Card, Category, Item, Op, Shape } from './types'
-import { parseLoose, parseOp } from './parse'
+import { TEXT_REF, parseLoose, parseOp } from './parse'
 import { freeSpot, nodeWidth, NODE_H, validIcon } from './geometry'
 import { isTemplate, TEMPLATES } from './templates'
 
@@ -7,6 +7,27 @@ export const OTHER = 'Other'
 export const MAX_TEXT = 120
 /** Levels of items under a category (a hierarchy deeper than this stops being readable). */
 export const MAX_DEPTH = 5
+/** Categories one item may belong to (slice 14), its own included. */
+export const MAX_MEMBERSHIPS = 8
+/** Longest relation label ("inherits from", "writes to"). */
+export const MAX_RELATION = 30
+
+/** Make `key` one of the item's extra categories (unless it is its own, or already one). */
+function addMembership(item: Item, key: string): void {
+  if (key === item.category || item.also?.includes(key)) return
+  item.also = [...(item.also ?? []), key]
+}
+/** The item no longer belongs to `key` as an extra category. */
+function dropMembership(item: Item, key: string): void {
+  if (!item.also) return
+  item.also = item.also.filter((k) => k !== key)
+  if (!item.also.length) delete item.also
+}
+
+/** Items that belong to a category as an extra one, in board order (slice 14). */
+export function alsoIn(b: Board, key: string): Item[] {
+  return b.items.filter((i) => i.also?.includes(key))
+}
 const HISTORY = 500
 
 /** Marks the model's own synthesis (an insight) wherever an item is shown (slice 12). */
@@ -27,8 +48,8 @@ function norm(text: string): string {
 
 export function emptyBoard(title = "What we're dealing with"): Board {
   return {
-    title, template: 'mindmap', categories: [], items: [], shapes: [], links: [], cards: [], slides: [], gone: {},
-    nextId: 1, nextShape: 1, nextLink: 1, nextCard: 1, nextSlide: 1,
+    title, template: 'mindmap', categories: [], items: [], shapes: [], links: [], relations: [], cards: [], slides: [], gone: {},
+    nextId: 1, nextShape: 1, nextLink: 1, nextRelation: 1, nextCard: 1, nextSlide: 1,
   }
 }
 
@@ -138,6 +159,13 @@ function realId(ref: string, aliases: Aliases): { id: string } | { error: string
 }
 
 export function resolveRef(b: Board, ref: string, aliases: Aliases): Resolved {
+  // An item named by its exact text (slice 14: link and also lines), only when exactly one has it.
+  if (ref.startsWith(TEXT_REF)) {
+    const want = norm(ref.slice(TEXT_REF.length))
+    const found = b.items.filter((i) => norm(i.text) === want)
+    if (found.length === 1) return { ok: true, item: found[0] }
+    return { ok: false, error: found.length ? `several items say "${ref.slice(TEXT_REF.length)}": use the id` : `no item says "${ref.slice(TEXT_REF.length)}"` }
+  }
   const r = realId(ref, aliases)
   if ('error' in r) return { ok: false, error: r.error }
   const id = r.id
@@ -249,6 +277,26 @@ export function applyOp(board: Board, op: Op, actor: Actor, aliases: Aliases = n
       if (op.alias) aliases.set(op.alias, id)
       return { ok: true, board: b, created: id, touched: id }
     }
+    case 'also':
+    case 'leave': {
+      const r = ref(op.ref)
+      if (!r.ok) return fail(`${op.kind}: ${r.error}`)
+      const name = op.category.trim()
+      if (!name || name.length > 40) return fail(`${op.kind}: a heading is 1-40 characters`)
+      if (op.kind === 'leave') {
+        if (actor !== 'person') return fail('remove: refused, only people can remove an item from a category')
+        const key = catKey(name)
+        if (key === r.item.category) return fail(`remove: ${r.item.id} is filed in "${name}"; move it instead`)
+        if (!r.item.also?.includes(key)) return fail(`remove: ${r.item.id} is not in "${name}"`)
+        dropMembership(r.item, key)
+        return { ok: true, board: b, touched: r.item.id }
+      }
+      const key = catKey(name)
+      if (key === r.item.category || r.item.also?.includes(key)) return fail(`also: ${r.item.id} is already in "${name}"`)
+      if (1 + (r.item.also?.length ?? 0) >= MAX_MEMBERSHIPS) return fail(`also: an item can be in at most ${MAX_MEMBERSHIPS} categories`)
+      addMembership(r.item, ensureCategory(b, name).key)
+      return { ok: true, board: b, touched: r.item.id }
+    }
     case 'category':
       ensureCategory(b, op.name)
       return { ok: true, board: b }
@@ -262,7 +310,10 @@ export function applyOp(board: Board, op: Op, actor: Actor, aliases: Aliases = n
       if (!name || name.length > 40) return fail('rename: a heading is 1-40 characters')
       const key = catKey(name)
       if (key !== c.key && b.categories.some((x) => x.key === key)) return fail(`rename: there is already a heading "${name}"`)
-      for (const it of b.items) if (it.category === c.key) it.category = key
+      for (const it of b.items) {
+        if (it.category === c.key) it.category = key
+        if (it.also) it.also = it.also.map((k) => (k === c.key ? key : k))
+      }
       c.key = key
       c.name = name
       return { ok: true, board: b }
@@ -278,7 +329,10 @@ export function applyOp(board: Board, op: Op, actor: Actor, aliases: Aliases = n
       if (!r.ok) return fail(`move: ${r.error}`)
       // The item leaves its parent; everything under it comes along.
       const key = ensureCategory(b, op.category).key
-      for (const it of subtree(b, r.item.id)) it.category = key
+      for (const it of subtree(b, r.item.id)) {
+        it.category = key
+        dropMembership(it, key)
+      }
       delete r.item.parent
       return { ok: true, board: b, touched: r.item.id }
     }
@@ -291,7 +345,10 @@ export function applyOp(board: Board, op: Op, actor: Actor, aliases: Aliases = n
       if (branch.some((i) => i.id === u.item.id)) return fail(`move: ${u.item.id} is ${u.item.id === r.item.id ? 'the same item' : `under ${r.item.id}`}`)
       if (depthOf(b, u.item) + heightOf(b, r.item.id) > MAX_DEPTH) return fail(`move: that would go deeper than ${MAX_DEPTH} levels`)
       r.item.parent = u.item.id
-      for (const it of branch) it.category = u.item.category
+      for (const it of branch) {
+        it.category = u.item.category
+        dropMembership(it, it.category)
+      }
       return { ok: true, board: b, touched: r.item.id }
     }
     case 'rename': {
@@ -315,6 +372,20 @@ export function applyOp(board: Board, op: Op, actor: Actor, aliases: Aliases = n
         c.parent = dst.item.id
         for (const it of subtree(b, c.id)) it.category = dst.item.category
       }
+      // Memberships and relations go with it, minus any that would now repeat or point at itself.
+      for (const k of [src.item.category, ...(src.item.also ?? [])]) addMembership(dst.item, k)
+      for (const rel of b.relations) {
+        if (rel.from === src.item.id) rel.from = dst.item.id
+        if (rel.to === src.item.id) rel.to = dst.item.id
+      }
+      const seen = new Set<string>()
+      b.relations = b.relations.filter((rel) => {
+        const pair = `${rel.from}>${rel.to}`
+        const keep = rel.from !== rel.to && !seen.has(pair)
+        if (keep) seen.add(pair)
+        else b.gone[rel.id] = `was merged into ${dst.item.id}`
+        return keep
+      })
       b.items = b.items.filter((i) => i.id !== src.item.id)
       b.gone[src.item.id] = `was merged into ${dst.item.id}`
       return { ok: true, board: b, touched: dst.item.id }
@@ -336,6 +407,9 @@ export function applyOp(board: Board, op: Op, actor: Actor, aliases: Aliases = n
         b.shapes = b.shapes.filter((x) => x.id !== id)
         for (const l of b.links.filter((l) => l.from === id || l.to === id)) b.gone[l.id] = 'was removed'
         b.links = b.links.filter((l) => l.from !== id && l.to !== id)
+      } else if (id.startsWith('R')) {
+        if (!b.relations.some((r) => r.id === id)) return fail(`remove: no such relation ${id}`)
+        b.relations = b.relations.filter((r) => r.id !== id)
       } else if (id.startsWith('L')) {
         if (!b.links.some((l) => l.id === id)) return fail(`remove: no such link ${id}`)
         b.links = b.links.filter((l) => l.id !== id)
@@ -354,6 +428,9 @@ export function applyOp(board: Board, op: Op, actor: Actor, aliases: Aliases = n
           else delete c.parent
         }
         b.items = b.items.filter((i) => i.id !== r.item.id)
+        // Its relations go with it.
+        for (const rel of b.relations.filter((x) => x.from === r.item.id || x.to === r.item.id)) b.gone[rel.id] = 'was removed'
+        b.relations = b.relations.filter((x) => x.from !== r.item.id && x.to !== r.item.id)
       }
       b.gone[id] = 'was removed'
       return { ok: true, board: b }
@@ -391,6 +468,27 @@ export function applyOp(board: Board, op: Op, actor: Actor, aliases: Aliases = n
       return { ok: true, board: b }
     }
     case 'link': {
+      // #3 is an item; #new1 is whatever this reply made under that alias (an item or a canvas node).
+      const isItem = (r: string) => r.startsWith(TEXT_REF) || (r.startsWith('#') && !(aliases.get(r) ?? r).startsWith('S'))
+      if (isItem(op.from) || isItem(op.to)) {
+        if (!isItem(op.from) || !isItem(op.to)) return fail('link: an item can only link to another item')
+        const x = ref(op.from)
+        if (!x.ok) return fail(`link: ${x.error}`)
+        const y = ref(op.to)
+        if (!y.ok) return fail(`link: ${y.error}`)
+        if (x.item.id === y.item.id) return fail('link: an item cannot link to itself')
+        const label = op.label?.trim() ?? ''
+        if (label.length > MAX_RELATION) return fail(`link: a label is at most ${MAX_RELATION} characters`)
+        const existing = b.relations.find((r) => r.from === x.item.id && r.to === y.item.id)
+        if (existing) {
+          if (existing.label || !label) return fail(`link: ${existing.id} already joins ${x.item.id} -> ${y.item.id}`)
+          existing.label = label
+          return { ok: true, board: b, touched: existing.id }
+        }
+        const id = `R${b.nextRelation++}`
+        b.relations.push({ id, from: x.item.id, to: y.item.id, label, createdBy: actor })
+        return { ok: true, board: b, created: id }
+      }
       const a = resolveShape(b, op.from, aliases)
       if (!a.ok) return fail(`link: ${a.error}`)
       const c = resolveShape(b, op.to, aliases)

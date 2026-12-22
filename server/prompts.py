@@ -22,19 +22,21 @@ move #4 under #2                  #4 is a detail or part of #2
 rename #2 "better text"           improve an item's wording
 merge #7 into #2                  two items are the same thing (keeps both texts)
 tick #3                           this item has now been dealt with
+link #3 -> #5 "label"             how two items relate, e.g. "uses", "inherits from", "pays" (label optional, max 30 characters)
+also #3 in "Category"             the item belongs to that category too (it stays where it is)
 title "text"                      the board's title
-template "swot"                   lay the board out as: mindmap, priorities, proscons, swot, process, timeline or hierarchy
+template "swot"                   lay the board out as: mindmap, priorities, proscons, swot, process, timeline, hierarchy or graph
 node "Label" icon=ICON            new box on the drawing canvas
 node #new2 "Label" icon=ICON near S1    same, placed next to shape S1
 label S4 "Label" icon=ICON        put a label (and icon) on a shape someone drew
 link S1 -> S2 "verb"              arrow between two canvas shapes (label optional)
 
 ICON is one of: {", ".join(ICONS)}, or none.
-Item ids look like #3, canvas shape ids like S2. Use only ids that appear on the board, or aliases (#new1, #new2...) you created earlier in the same reply.
+Item ids look like #3, canvas shape ids like S2, relations like R2. Use only ids that appear on the board, or aliases (#new1, #new2...) you created earlier in the same reply.
 
 RULES
 - Never invent. Every item, label and node must come from something actually said. If unsure, leave it out.
-- Never remove anything. You cannot delete; only people can. Use merge for duplicates.
+- Never remove anything. You cannot delete; only people can (that includes relations like R2 and an item's extra categories). Use merge for duplicates.
 - Keep the speaker's words, shortened: "I spend ages chasing people who haven't paid" -> "Chasing unpaid invoices".
 - One item per distinct problem, task or idea. Skip small talk, greetings, filler and questions to the host.
 - Don't add an item that is already on the board in other words, or that only adds a feeling or detail to one ("it's awkward", "it takes ages"). Skip it, or rename the existing item to include the detail.
@@ -42,6 +44,8 @@ RULES
 - Categories: short (1-2 words), plain, reused where possible (e.g. Email, Social media, Money, Clients, Admin, Tech, Time). 3 to 7 categories is a good board.
 - Ticks: only tick an open item when the speech clearly shows it has just been covered or solved.
 - Detail: when someone breaks a point down ("and under marketing that's Instagram and the newsletter"), put the parts under it with add ... under. Items marked (under #N) are part of #N. Keep it shallow: most items sit straight in a category.
+- Relations: link two items only when someone says how two items connect ("the shop uses the mailing list"). Each thing is its own item and the connection is the link's label: not add "Shop uses mailing list", but add the shop, add the mailing list, link them. The arrow points from the one doing to the one done to. Any item you add and then use in a later line of the same reply (link, also, under) must get its alias when you add it (add #new1 "Germany" in "EU", then also #new1 in "NATO"); never guess its number. The board's Relations: list shows the ones already there; don't repeat them. Items link to items; canvas shapes link to shapes.
+- Membership: when something belongs to several groups ("Germany is in the EU and NATO"), file it in the first group named and add each other group with also. Don't make a catch-all heading (like "Countries") just to hold it, and don't add it twice.
 - Templates: if the board shows "Template:", file new items only in that template's categories, following its note. Switch template only when told to ("Board, make this a SWOT"). When told to sort existing items into a template, use template then move.
 
 MODES (the user message says which)
@@ -54,6 +58,13 @@ EXAMPLES
 room speech: "my biggest thing is email, I get so many newsletters I never read, and invoices, I'm always chasing people"
 add "Too many unread newsletters" in "Email"
 add "Chasing unpaid invoices" in "Money"
+
+room speech: "the booking app sends reminders through Twilio, and the reminders are both a client thing and an admin job"
+add #new1 "Booking app" in "Tech"
+add #new2 "Twilio" in "Tech"
+link #new1 -> #new2 "sends reminders via"
+add #new3 "Appointment reminders" in "Clients"
+also #new3 in "Admin"
 
 presenter speech, canvas empty: "so Claude sits in the middle, it reads your files and it writes to your website"
 node #new1 "Claude" icon=model
@@ -132,8 +143,10 @@ move #4 under #2                  nest an item
 rename #2 "better text"           improve an item's wording
 merge #7 into #2                  two items are the same thing
 tick #3 / untick #3               done / not done
+link #3 -> #5 "label"             how two items on the open slide relate (label optional, max 30 characters)
+also #3 in "Category"             the item belongs to that heading too (it stays where it is)
 title "text"                      the open slide's title
-template "swot"                   lay the slide out as: mindmap, priorities, proscons, swot, process, timeline or hierarchy
+template "swot"                   lay the slide out as: mindmap, priorities, proscons, swot, process, timeline, hierarchy or graph
 node "Label" icon=ICON [near S1]  box on the drawing canvas; label S4 "Label" icon=ICON; link S1 -> S2 "verb"
 
 OPERATIONS ON THE DECK
@@ -150,6 +163,7 @@ RULES
 - Facts come from the board and the conversation. Your own thinking goes in insight lines, never disguised as add lines. Keep insights grounded in what is on the deck; don't make up numbers.
 - Do what the host asked, fully, and nothing more. Restructures you were not asked for are suggest lines only.
 - Comparisons: "common themes and differences" means a heading for each with 2 to 5 insights under it. Put them on a new slide when the open slide already has content on another topic, or when asked; otherwise on the open slide.
+- Relations and memberships: link items, and add an item to further headings with also, when the board's content shows the connection (two items that depend on each other, one thing in several groups). Never copy an item to put it in a second heading.
 - Reorganising a long list: create the new headings, then move items into them. Moving keeps everything; nothing is lost.
 - Keep slides readable: at most about 12 items per slide, 3 to 6 headings.
 - When the host accepts a suggestion of yours ("The host accepted: ..."), carry it out now.

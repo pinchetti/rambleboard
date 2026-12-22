@@ -19,12 +19,15 @@ function slideBody(b: Board, prefix: string): string[] {
     out.push(`  [${c.name}]`)
     for (const { item: i, depth } of itemsInOrder(b, c.key)) {
       listed.add(i.id)
-      const marks = `${i.synth ? ' (insight)' : ''}${i.ticked ? ' (ticked)' : ''}`
+      const also = i.also?.length ? ` (also ${i.also.map((k) => b.categories.find((c) => c.key === k)?.name ?? k).join(', ')})` : ''
+      const marks = `${also}${i.synth ? ' (insight)' : ''}${i.ticked ? ' (ticked)' : ''}`
       out.push(`${'  '.repeat(depth + 1)}${prefix}${i.id} ${i.text}${marks}`)
     }
   }
   for (const i of b.items) if (!listed.has(i.id)) out.push(`    ${prefix}${i.id} ${i.text}`)
   if (!b.items.length && !b.categories.length) out.push('  (no items)')
+  if (b.relations?.length)
+    out.push(`  Relations: ${b.relations.map((r) => `${r.id} ${prefix}${r.from} -> ${prefix}${r.to}${r.label ? ` "${r.label}"` : ''}`).join(', ')}`)
   const named = b.shapes.filter((s) => s.label)
   if (named.length) out.push(`  Canvas: ${named.map((s) => `${prefix ? prefix : ''}${s.id} "${s.label}"`).join(', ')}`)
   if (b.cards.length) out.push(`  Cards: ${b.cards.map((c) => `"${c.prompt.slice(0, 60)}"`).join(', ')}`)

@@ -84,10 +84,11 @@ def test_partner_can_be_switched_off(monkeypatch):
     assert cfg.load().partner_on is False, "offline has no partner: directed goes to the scribe"
 
 
-# ── the scribe is untouched (REQ-001) ──
+# ── the scribe changes only on purpose (REQ-001) ──
+# Changed deliberately in slice 14 (docs/graph.spec.md REQ-013): relations, memberships, the graph template.
 
 def test_scribe_prompt_is_unchanged():
-    assert hashlib.sha256(BOARD_SYSTEM.encode()).hexdigest() == "e63962bf52120ecb9078b5b38a5c41194313897ab3299227b80d1c6623473005", \
+    assert hashlib.sha256(BOARD_SYSTEM.encode()).hexdigest() == "517264a2b526b8a98c02594cea96535d686caf49ebf5cc583b281c531e425baa", \
         "REQ-001: the scribe's system prompt must not change (the clinic depends on it)"
 
 

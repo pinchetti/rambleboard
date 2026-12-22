@@ -10,7 +10,7 @@ export interface Pos {
   /** 1 = right of the centre, -1 = left. Items anchor on the edge nearest their category. */
   side: 1 | -1
   /** How the line from the parent arrives (hierarchy): straight down, or off a rake beside a list. */
-  link?: 'down' | 'rake'
+  link?: 'down' | 'rake' | 'straight'
 }
 
 export interface LayoutOpts {

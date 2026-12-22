@@ -4,9 +4,9 @@
  * the items themselves don't change, so switching back and forth loses nothing.
  */
 
-export type TemplateKey = 'mindmap' | 'priorities' | 'proscons' | 'swot' | 'process' | 'timeline' | 'hierarchy'
+export type TemplateKey = 'mindmap' | 'priorities' | 'proscons' | 'swot' | 'process' | 'timeline' | 'hierarchy' | 'graph'
 
-export type LayoutShape = 'radial' | 'columns' | 'grid' | 'sequence' | 'tree'
+export type LayoutShape = 'radial' | 'columns' | 'grid' | 'sequence' | 'tree' | 'graph'
 
 export interface Template {
   key: TemplateKey
@@ -50,6 +50,11 @@ export const TEMPLATES: Record<TemplateKey, Template> = {
     key: 'hierarchy', name: 'Hierarchy', shape: 'tree', categories: [],
     hint: 'A tree read top to bottom, like an org chart: categories are the main branches under the title; put each detail under the item it belongs to (add "text" under #N, move #N under #M), up to 5 levels.',
     says: ['hierarchy', 'tree', 'tree diagram', 'org chart', 'organisation chart', 'organization chart', 'family tree', 'breakdown', 'structure'],
+  },
+  graph: {
+    key: 'graph', name: 'Graph', shape: 'graph', categories: [],
+    hint: 'A network, like Obsidian\'s graph: group items into categories as usual, put an item in more than one category with also #N in "Category", and join related items with link #A -> #B "label".',
+    says: ['graph', 'network', 'graph view', 'network graph', 'web', 'knowledge graph', 'concept map'],
   },
   timeline: {
     key: 'timeline', name: 'Timeline', shape: 'sequence', categories: ['Timeline'],

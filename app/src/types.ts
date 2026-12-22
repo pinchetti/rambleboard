@@ -20,6 +20,18 @@ export interface Item {
   link?: string
   /** The model's own synthesis (slice 12): a theme, comparison or lens point, drawn marked. */
   synth?: true
+  /** Other categories this item also belongs to (slice 14), never its own `category`. */
+  also?: string[]
+}
+
+/** A labelled, directed relation between two items on one board (slice 14): "#1 uses #2". */
+export interface Relation {
+  /** "R1", "R2"... never reused. */
+  id: string
+  from: string
+  to: string
+  label: string
+  createdBy: Actor
 }
 
 export interface Category {
@@ -99,6 +111,8 @@ export interface Board {
   items: Item[]
   shapes: Shape[]
   links: Link[]
+  /** Relations between items (slice 14). Canvas links stay in `links`. */
+  relations: Relation[]
   cards: Card[]
   slides: Slide[]
   /** Ids that no longer exist, with the reason: lets us refuse stale references clearly. */
@@ -106,6 +120,7 @@ export interface Board {
   nextId: number
   nextShape: number
   nextLink: number
+  nextRelation: number
   nextCard: number
   nextSlide: number
 }
@@ -130,6 +145,10 @@ export type Op =
   | { kind: 'label'; ref: string; text: string; icon?: string }
   | { kind: 'link'; from: string; to: string; label?: string }
   | { kind: 'template'; key: string }
+  /** The item belongs to this category too (slice 14). */
+  | { kind: 'also'; ref: string; category: string }
+  /** People only: the item stops belonging to one of its extra categories. */
+  | { kind: 'leave'; ref: string; category: string }
   // The thinking partner's (slice 12). Parsed only from the partner; deck ops go through the session.
   | { kind: 'catrename'; from: string; to: string }
   | { kind: 'newslide'; title: string; alias?: string }
