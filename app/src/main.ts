@@ -10,7 +10,7 @@ import { cardFile, cardLibrary, health, makeCard, styleFromGuide, usage } from '
 import { exportHtml, exportPng } from './exporter'
 import { Cards } from './cardLife'
 import { penStroke } from './pen'
-import { linesFor, setLines } from './rough'
+import { headingsFor, linesFor, setHeadings, setLines } from './rough'
 import { LOCAL_STYLES } from './localStyles'
 import { TEMPLATES, type TemplateKey } from './templates'
 import { deckHtml, slideImage } from './slides'
@@ -47,7 +47,8 @@ const themeEl = document.createElement('style')
 themeEl.id = 'rb-theme'
 document.head.append(themeEl)
 themeEl.textContent = styleCss()
-setLines(linesFor(deck.theme?.look))
+setLines(linesFor(theme().look))
+setHeadings(headingsFor(theme().look))
 const mapSvg = $<HTMLElement>('board') as unknown as SVGSVGElement
 const canvasSvg = $<HTMLElement>('canvas') as unknown as SVGSVGElement
 const map = new MindMapRenderer(mapSvg)
@@ -571,6 +572,7 @@ async function fontsOf(t: Theme): Promise<void> {
 async function setStyle(t: Theme): Promise<void> {
   session.setTheme(deckTheme(t))
   setLines(linesFor(t.look))
+  setHeadings(headingsFor(t.look))
   themeEl.textContent = styleCss()
   paintStyleSel()
   await fontsOf(t)

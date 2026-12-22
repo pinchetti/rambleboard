@@ -3,13 +3,16 @@
 **Tier:** 3
 **Status:** accepted (Anouk's brief, 22 Dec 2026)
 **Owner:** Anouk
-**Last updated:** 2026-12-22
+**Last updated:** 2026-12-22 (round 2: headings and backgrounds per style, launcher)
 
 ## 1. Summary
 
 Make each built-in style look like one coherent thing, and give the board pictures as well as words.
-Headings become post-it notes. Every style except Leather notebook (which already has its ruled
-page) gets a quiet two-shade abstract pattern behind the board. Cyberpunk drops everything
+Each style draws its headings its own way: post-it notes are the Offload Clinic's hallmark,
+Leather notebook outlines them in highlighter, Rambleboard puts them in comic speech bubbles, and
+the rest keep plain boxes. Each style gets a background that suits it: speech bubbles saying
+"Ramble" and "Blah blah" for Rambleboard, a corkboard for the Offload Clinic, one plain colour for
+Clean, chalk smudges for Chalkboard, and nothing extra on Leather's ruled page. Cyberpunk drops everything
 hand-drawn: blocky retro computer letters, clean straight outlines, lines between ideas routed like
 circuit-board traces, and a dark night skyline behind it all. An **Icons** switch swaps words for
 emoji where one fits ("happy path" becomes 😊), so a busy board reads at a glance.
@@ -26,7 +29,7 @@ emoji where one fits ("happy path" becomes 😊), so a busy board reads at a gla
     view of the deck and undo all keep the words.
   - The model choosing icons, custom icon sets or uploaded pictures (later, if the clinic wants it).
   - Animated backgrounds.
-  - Changing the Leather notebook look (Anouk likes it as it is).
+  - Changing the Leather notebook look beyond its highlighted headings (Anouk likes it as it is).
 
 ## 3. Users
 
@@ -34,10 +37,16 @@ The host at the clinic (Anouk) and the group watching the shared screen on Zoom.
 
 ## 4. Scenarios
 
-1. Anouk says "Board, make this a SWOT". The four headings appear as four post-it notes in
-   different colours, each a narrow strip, slightly tilted, with a shadow and a curled corner.
-2. Anouk switches to Clean. The page behind the board shows soft facets in two shades of grey-white;
-   labels are as easy to read as before.
+1. In the Offload Clinic style Anouk says "Board, make this a SWOT". The four headings appear as
+   four post-it notes in different colours, pinned to a corkboard, each a narrow strip, slightly
+   tilted, with a shadow and a curled corner.
+2. Anouk switches to Clean. The page behind the board is one plain colour and the headings are
+   plain rounded boxes.
+6. In Rambleboard the headings are speech bubbles whose tail points back to the title, and
+   faint overlapping bubbles saying "Ramble", "Blah blah" and "Blah blah blah" fill the page.
+7. In Leather notebook each heading is ringed with a highlighter pen, a different colour each.
+8. Anouk double-clicks the Rambleboard icon on her desktop (a speech bubble with an R). The
+   service and the app start, and the board opens in her browser.
 3. Anouk switches to Cyberpunk. Letters turn blocky, boxes become clean chamfered rectangles, lines
    from the title to headings run straight with sharp 90° turns like circuit traces, and a dark
    skyline with a few faintly lit windows sits behind the board.
@@ -51,12 +60,12 @@ The host at the clinic (Anouk) and the group watching the shared screen on Zoom.
 
 | ID      | Type        | Statement |
 |---------|-------------|-----------|
-| REQ-001 | ubiquitous  | Headings (categories) on the map shall be drawn as post-it notes: a filled strip at least twice as wide as it is tall, tilted by at most 2.5° (the same every time for the same heading), with a drop shadow and a curled bottom-right corner. |
+| REQ-001 | optional    | Where the style asks for post-it headings (`look.heading: 'postit'`, the Offload Clinic), headings (categories) on the map shall be drawn as post-it notes: a filled strip at least twice as wide as it is tall, tilted by at most 2.5° (the same every time for the same heading), with a drop shadow and a curled bottom-right corner. |
 | REQ-002 | ubiquitous  | Post-it headings shall take their colours from a set of at least four, in heading order, so the four SWOT headings are four different colours; their text shall be dark enough to read on the note in every style. |
 | REQ-003 | state       | While the style is circuit (Cyberpunk), headings shall be drawn as clean chamfered frames instead of post-its. |
 | REQ-004 | ubiquitous  | Post-its and the background pattern shall appear in slide pictures, the HTML deck, PNG and the HTML export, as they do on screen. |
-| REQ-005 | ubiquitous  | Every style without a ruled page shall show an abstract background pattern in two shades of its paper colour: Rambleboard and any imported style soft blobs, Clean facets, Chalkboard chalk smudges, Cyberpunk a skyline. |
-| REQ-006 | ubiquitous  | Pattern shades shall stay within 10 (on a 0–255 scale, per channel) of the paper colour, so labels keep their contrast. |
+| REQ-005 | ubiquitous  | Each style shall show the background that suits it: Rambleboard speech bubbles (REQ-019), any imported style without a pattern soft blobs, Clean one plain colour, Chalkboard chalk smudges, Cyberpunk a skyline, a style asking for `pattern: 'cork'` a corkboard (REQ-020), and Leather notebook only its ruled page. |
+| REQ-006 | ubiquitous  | Pattern shades shall stay within 10 (on a 0–255 scale, per channel) of the paper colour, so labels keep their contrast. The corkboard is the exception: it is cork-coloured, and items sit on it as pale cards (REQ-020). |
 | REQ-007 | state       | While the style is circuit, boxes shall be exact rectangles with chamfered corners and ovals exact ellipses: no wobble and no overshoot. |
 | REQ-008 | state       | While the style is circuit, a line between two ideas (map connectors, process arrows and canvas arrows) shall run only horizontally and vertically, turning through 90° corners of radius at most 8, with a small pad at each end of map connectors. |
 | REQ-009 | state       | While the style is circuit, labels, headings and the title shall use Rambleboard's own blocky pixel font (bundled, MIT), falling back to a monospace font. |
@@ -67,9 +76,19 @@ The host at the clinic (Anouk) and the group watching the shared screen on Zoom.
 | REQ-014 | ubiquitous  | The icon dictionary shall include at least: happy path → 😊, sad / unhappy path → 😠, and the SWOT and pros & cons headings. |
 | REQ-016 | state       | While the style is crisp (Clean, and any style file that asks for it), boxes shall be exact rounded rectangles and ovals exact ellipses, the same every time, while connectors stay smooth curves. |
 | REQ-015 | ubiquitous  | The scribe's prompt and room-mode capture shall be unchanged by this slice. |
+| REQ-017 | ubiquitous  | A style that does not ask for a heading look shall draw headings as plain boxes in the line mode's outline: no post-it, highlighter or bubble. |
+| REQ-018 | optional    | Where the style asks for highlighted headings (`look.heading: 'highlight'`, Leather notebook), each heading shall be ringed by a translucent highlighter stroke (at least 8 px wide, at most 60% opacity) round its box, in a highlighter colour from a set of at least four, in heading order. |
+| REQ-019 | optional    | Where the style asks for bubble headings (`look.heading: 'bubble'`, Rambleboard), each heading shall be drawn as a comic speech bubble: a rounded rectangle with a curved tail pointing towards the title. Rambleboard's background shall be overlapping comic speech bubbles of various sizes in the two pattern shades, saying "Ramble", "Blah blah" or "Blah blah blah" (the last nearly square, its three words stacked). |
+| REQ-020 | optional    | Where the style asks for `pattern: 'cork'`, the background shall be a corkboard: a cork-brown base with darker and lighter grains, the same every time, and items shall have a pale card fill so they read on it. |
+| REQ-021 | ubiquitous  | The app's favicon shall be a speech bubble with the letter R in it. |
+| REQ-022 | event       | When Anouk opens the Rambleboard shortcut on the desktop (icon: the R speech bubble), the service and the app shall start if they are not already running, and the board shall open in the browser. |
 
 ## 6. Contract
 
+- `Look.heading?: 'postit' | 'highlight' | 'bubble'` (unset: plain boxes) and `pattern` adds
+  `'bubbles'` and `'cork'`; `rough.ts` keeps the heading mode with `setHeadings` / `headingsFor(look)`.
+- `scripts/start-rambleboard.ps1` starts what is not running and opens the board;
+  `scripts/install-shortcut.ps1` puts the shortcut on the desktop with `app/public/rambleboard.ico`.
 - `Look` gains `crisp?: true` (exact rounded boxes, curves kept), `circuit?: true` and `pattern?: 'blobs' | 'facets' | 'chalk' | 'skyline' | 'none'`; both
   go through `validTheme` like the other looks. A style file may set them.
 - `backdropCss(theme)`: the background as CSS for `main` and the deck's `.frame`. Always emitted

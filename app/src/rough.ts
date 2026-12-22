@@ -39,6 +39,20 @@ export function setSketch(on: boolean): void {
 export const linesFor = (look: { sketch?: boolean; circuit?: boolean; crisp?: boolean } | undefined): LineMode =>
   look?.circuit ? 'circuit' : look?.crisp ? 'crisp' : look?.sketch ? 'sketch' : 'hand'
 
+/**
+ * How headings are drawn, from the style (`look.heading`): plain boxes, post-it notes (the
+ * Offload Clinic), a highlighter ring (Leather notebook) or comic speech bubbles (Rambleboard).
+ * A circuit board keeps its frames whatever the style asks.
+ */
+export type HeadingMode = 'plain' | 'postit' | 'highlight' | 'bubble'
+let headings: HeadingMode = 'plain'
+export function setHeadings(m: HeadingMode): void {
+  headings = m
+}
+export const headingMode = (): HeadingMode => headings
+export const headingsFor = (look: { heading?: Exclude<HeadingMode, 'plain'>; circuit?: boolean } | undefined): HeadingMode =>
+  look?.circuit ? 'plain' : look?.heading ?? 'plain'
+
 /** Corner cut of a circuit-style box, and the corner radius of a trace. */
 const CHAMFER = 7
 const TRACE_R = 6
@@ -164,6 +178,50 @@ export function postIt(w: number, h: number, seed: number): { paper: string; cur
   const paper = `M ${f(x0)} ${f(y0)} L ${f(x1)} ${f(y0)} L ${f(x1)} ${f(y1 - c)} Q ${f(x1 - c * 0.35)} ${f(y1 - c * 0.35)} ${f(x1 - c)} ${f(y1)} L ${f(x0)} ${f(y1)} Z`
   const curl = `M ${f(x1)} ${f(y1 - c)} Q ${f(x1 - c * 0.35)} ${f(y1 - c * 0.35)} ${f(x1 - c)} ${f(y1)} Q ${f(x1 - c * 0.2)} ${f(y1 - c * 0.15)} ${f(x1 - c * 0.15)} ${f(y1 - c * 0.85)} Z`
   return { paper, curl, angle }
+}
+
+/** Fluorescent highlighter inks, one per heading in turn (Leather notebook). */
+export const HIGHLIGHTERS = ['#fff200', '#ff6ec7', '#6dff5e', '#4fd8ff', '#ffa14a', '#c18cff']
+
+/**
+ * A highlighter ring round a w by h box centred on (0, 0): a loop drawn in one go by hand, a
+ * little wobbly, its end running past its start.
+ */
+export function highlightRing(w: number, h: number, seed: number): string {
+  const r = rng(seed), j = () => (r() - 0.5) * 3
+  const x0 = -w / 2 - 2, x1 = w / 2 + 2, y0 = -h / 2 - 2, y1 = h / 2 + 2, c = Math.min(12, h / 2)
+  return (
+    `M ${f(x0 + c)} ${f(y0 + j())} L ${f(x1 - c)} ${f(y0 + j())} Q ${f(x1 + 1)} ${f(y0)} ${f(x1 + j())} ${f(y0 + c)}` +
+    ` L ${f(x1 + j())} ${f(y1 - c)} Q ${f(x1)} ${f(y1 + 1)} ${f(x1 - c)} ${f(y1 + j())}` +
+    ` L ${f(x0 + c)} ${f(y1 + j())} Q ${f(x0 - 1)} ${f(y1)} ${f(x0 + j())} ${f(y1 - c)}` +
+    ` L ${f(x0 + j())} ${f(y0 + c)} Q ${f(x0)} ${f(y0 - 1)} ${f(x0 + c + 2)} ${f(y0 - 1 + j())} L ${f(x0 + c + w * 0.25)} ${f(y0 + j())}`
+  )
+}
+
+/**
+ * A comic speech bubble w by h centred on (cx, cy): a rounded box with a curved tail.
+ * `side` 1 means the speaker (the title) is to the left, so the tail leans left; -1, right.
+ * The tail hangs from the bottom edge, or with `up` rises from the top edge.
+ */
+export function speechBubble(w: number, h: number, side: 1 | -1, cx = 0, cy = 0, tail = 14, up = false): string {
+  const R = Math.min(14, h / 2 - 2)
+  const x0 = cx - w / 2, x1 = cx + w / 2, b0 = -h / 2, b1 = h / 2
+  // Drawn as if the tail hangs down, then flipped about the centre line when it rises.
+  const Y = (v: number) => f(cy + (up ? -v : v))
+  const sw = up ? 0 : 1
+  const bw = Math.min(22, w * 0.25)
+  // The tail's two feet on the edge (the first met going round) and its tip.
+  const [fr, fl, t, k1, k2] =
+    side === 1
+      ? [x0 + R + 4 + bw, x0 + R + 4, [x0 - 6, b1 + tail], [x0 + R + 6, b1 + tail * 0.55], [x0 + R, b1 + tail * 0.35]]
+      : [x1 - R - 4, x1 - R - 4 - bw, [x1 + 6, b1 + tail], [x1 - R, b1 + tail * 0.35], [x1 - R - 6, b1 + tail * 0.55]]
+  const tip = t as number[], c1 = k1 as number[], c2 = k2 as number[]
+  return (
+    `M ${f(x0 + R)} ${Y(b0)} L ${f(x1 - R)} ${Y(b0)} A ${f(R)} ${f(R)} 0 0 ${sw} ${f(x1)} ${Y(b0 + R)}` +
+    ` L ${f(x1)} ${Y(b1 - R)} A ${f(R)} ${f(R)} 0 0 ${sw} ${f(x1 - R)} ${Y(b1)}` +
+    ` L ${f(fr as number)} ${Y(b1)} Q ${f(c1[0])} ${Y(c1[1])} ${f(tip[0])} ${Y(tip[1])} Q ${f(c2[0])} ${Y(c2[1])} ${f(fl as number)} ${Y(b1)}` +
+    ` L ${f(x0 + R)} ${Y(b1)} A ${f(R)} ${f(R)} 0 0 ${sw} ${f(x0)} ${Y(b1 - R)} L ${f(x0)} ${Y(b0 + R)} A ${f(R)} ${f(R)} 0 0 ${sw} ${f(x0 + R)} ${Y(b0)} Z`
+  )
 }
 
 /** A hand-drawn tick centred on (x, y). */
