@@ -43,19 +43,38 @@ export function catKey(name: string): string {
 }
 
 function norm(text: string): string {
-  return text.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+  // "3. Banks lend" is the same item as "Banks lend".
+  return text.trim().toLowerCase().replace(/^\d{1,2}[.)]\s+(?=\S)/, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 }
 
 export function emptyBoard(title = "What we're dealing with"): Board {
   return {
-    title, template: 'mindmap', categories: [], items: [], shapes: [], links: [], relations: [], cards: [], slides: [], gone: {},
+    title, template: 'mindmap', categories: [], items: [], shapes: [], links: [], relations: [], cards: [], slides: [], pins: {}, gone: {},
     nextId: 1, nextShape: 1, nextLink: 1, nextRelation: 1, nextCard: 1, nextSlide: 1,
   }
 }
 
-/** Boards saved by older versions lack the canvas, template and slide fields. */
+/** Boards saved by older versions lack the canvas, template and slide fields. A card half made when the page closed never arrives. */
 export function upgradeBoard(b: Partial<Board>): Board {
-  return { ...emptyBoard(), ...b } as Board
+  const board = { ...emptyBoard(), ...b } as Board
+  if (!board.cards.some((c) => c.status === 'generating')) return board
+  const cards = board.cards.map((c) => (c.status === 'generating' ? { ...c, status: 'failed' as const, error: 'the page was reloaded while it was being made' } : c))
+  return { ...board, cards }
+}
+
+/** What a finished (or failed) card changes. */
+export type CardResult = Pick<Card, 'status' | 'html' | 'error' | 'startedAt'>
+
+/** The board with a card's result on it; the same board when that card isn't there. */
+export function withCardResult(b: Board, id: string, prompt: string, result: CardResult): Board {
+  // The prompt too: after an undo a new card can have the same id.
+  const mine = (c: Card) => c.id === id && c.prompt === prompt
+  return b.cards.some(mine) ? { ...b, cards: b.cards.map((c) => (mine(c) ? { ...c, ...result } : c)) } : b
+}
+
+/** Forget where something was put, in every layout. */
+function unpin(b: Board, ref: string): void {
+  for (const m of Object.values(b.pins)) if (m) delete m[ref]
 }
 
 /** #newN aliases a model gives new items within one streamed reply. */
@@ -314,6 +333,12 @@ export function applyOp(board: Board, op: Op, actor: Actor, aliases: Aliases = n
         if (it.category === c.key) it.category = key
         if (it.also) it.also = it.also.map((k) => (k === c.key ? key : k))
       }
+      for (const m of Object.values(b.pins)) {
+        const pin = m?.[`cat:${c.key}`]
+        if (!m || !pin || key === c.key) continue
+        delete m[`cat:${c.key}`]
+        m[`cat:${key}`] = pin
+      }
       c.key = key
       c.name = name
       return { ok: true, board: b }
@@ -334,6 +359,7 @@ export function applyOp(board: Board, op: Op, actor: Actor, aliases: Aliases = n
         dropMembership(it, key)
       }
       delete r.item.parent
+      unpin(b, r.item.id)
       return { ok: true, board: b, touched: r.item.id }
     }
     case 'nest': {
@@ -349,6 +375,7 @@ export function applyOp(board: Board, op: Op, actor: Actor, aliases: Aliases = n
         it.category = u.item.category
         dropMembership(it, it.category)
       }
+      unpin(b, r.item.id)
       return { ok: true, board: b, touched: r.item.id }
     }
     case 'rename': {
@@ -523,6 +550,66 @@ export function applyOp(board: Board, op: Op, actor: Actor, aliases: Aliases = n
       if (op.h) target.h = Math.round(op.h)
       return { ok: true, board: b }
     }
+    case 'pin': {
+      if (actor !== 'person') return fail('place: only people move things')
+      let key = op.ref
+      if (key.startsWith('cat:')) {
+        if (!b.categories.some((c) => `cat:${c.key}` === key)) return fail(`place: no such heading ${key}`)
+      } else {
+        const r = ref(key)
+        if (!r.ok) return fail(`place: ${r.error}`)
+        key = r.item.id
+      }
+      const m = (b.pins[op.shape] ??= {})
+      if (op.pin) m[key] = { ...op.pin }
+      else delete m[key]
+      if (!Object.keys(m).length) delete b.pins[op.shape]
+      return { ok: true, board: b }
+    }
+    case 'tidy':
+      if (actor !== 'person') return fail('tidy: only people move things')
+      delete b.pins[op.shape]
+      return { ok: true, board: b }
+    case 'order': {
+      if (actor !== 'person') return fail('order: only people reorder things')
+      const r = ref(op.ref)
+      if (!r.ok) return fail(`order: ${r.error}`)
+      const branch = subtree(b, r.item.id)
+      let next: Item | undefined
+      if (op.before) {
+        const n = ref(op.before)
+        if (!n.ok) return fail(`order: ${n.error}`)
+        next = n.item
+        if (branch.some((i) => i.id === next!.id)) return fail(`order: ${next.id} is ${next.id === r.item.id ? 'the same item' : `under ${r.item.id}`}`)
+        if (depthOf(b, next) - 1 + heightOf(b, r.item.id) > MAX_DEPTH) return fail(`order: that would go deeper than ${MAX_DEPTH} levels`)
+      }
+      const key = next?.category ?? ensureCategory(b, op.category).key
+      const look = (x: Board) => JSON.stringify([itemsInOrder(x, key).map((e) => [e.item.id, e.depth]), Object.values(x.pins).some((m) => m?.[r.item.id])])
+      const before = look(board)
+      b.items = b.items.filter((i) => i !== r.item)
+      b.items.splice(next ? b.items.indexOf(next) : b.items.length, 0, r.item)
+      if (next?.parent) r.item.parent = next.parent
+      else delete r.item.parent
+      for (const it of branch) {
+        it.category = key
+        dropMembership(it, key)
+      }
+      unpin(b, r.item.id)
+      if (look(b) === before) return fail('order: already there')
+      return { ok: true, board: b, touched: r.item.id }
+    }
+    case 'catorder': {
+      if (actor !== 'person') return fail('order: only people reorder things')
+      const at = (k: string) => b.categories.findIndex((c) => `cat:${c.key}` === k)
+      const from = at(op.ref)
+      if (from < 0 || (op.before && at(op.before) < 0)) return fail(`order: no such heading ${from < 0 ? op.ref : op.before}`)
+      if (op.before === op.ref) return fail('order: already there')
+      const [c] = b.categories.splice(from, 1)
+      const to = op.before ? at(op.before) : b.categories.length
+      if (to === from) return fail('order: already there')
+      b.categories.splice(to, 0, c)
+      return { ok: true, board: b }
+    }
     case 'card': {
       const id = `C${b.nextCard++}`
       b.cards.push({ ...op.card, id })
@@ -610,6 +697,20 @@ export class Store {
       this.emit('op')
     }
     return r
+  }
+
+  /**
+   * A card asked for earlier has arrived (or failed). It isn't a step to undo: the card is put
+   * right on every board in the undo stack, so undo never shows it half made.
+   */
+  settleCard(id: string, prompt: string, result: CardResult): void {
+    const fix = (b: Board) => withCardResult(b, id, prompt, result)
+    this.past = this.past.map(fix)
+    this.future = this.future.map(fix)
+    const now = fix(this.board)
+    if (now === this.board) return
+    this.board = now
+    this.emit('op')
   }
 
   /** A person selected an item: "tick that" now means it. */

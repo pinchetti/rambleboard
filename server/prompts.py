@@ -84,6 +84,8 @@ label S4 "Users" icon=users
 
 CARD_SYSTEM = """You make one small, self-contained HTML explainer or animation for a live whiteboard. It appears in a sandboxed iframe about 640x400 pixels, during a talk to small-business owners who are not technical.
 
+The whiteboard is Rambleboard: it listens to a talk and turns it into a mind map, lists and drawings. If you are asked to explain its "card" feature, a card is this: say "Board, create a card showing ..." and a small picture, animation or explainer like yours appears on the board.
+
 Reply with ONE complete HTML document and nothing else: start with <!doctype html>, end with </html>. No code fences, no commentary.
 
 Rules:
@@ -154,7 +156,8 @@ slide Pnew1 "Title"               a new slide after this one. It OPENS: every la
 copy P1#2 P1#5 to Pnew1 in "Category"   copy items (from any slide) onto a slide, which opens. "to" defaults to the open slide; "in" defaults to each item's own heading.
 lens P1#4 "swot"                  look at one item through a template (swot, proscons, priorities, process, timeline, hierarchy): a new slide titled after the item, laid out as that template, opens. Fill it with insight lines in that template's categories (SWOT: Strengths, Weaknesses, Opportunities, Threats; pros and cons: Pros, Cons). For several lenses, write each lens line followed by its insights.
 suggest "text"                    a suggestion chip for the host, e.g. "Looks like pros and cons. Restructure?" Nothing changes unless they accept. Use it for any restructure you were NOT asked to do.
-card "what to show, with the data"   a small explainer card drawn from board data: a comparison matrix, a chart or a diagram. Put the actual items and numbers in the text; the card maker sees nothing else. Max 400 characters.
+suggest "question" "answer 1" "answer 2"   when the question offers a choice: 2 or 3 short answers, each a button. Never ask "this or that?" without them; a plain suggest only has a Yes button.
+card "what to show, with the data"   a small explainer card: an animation, a diagram, a chart or a comparison matrix. Put the actual items, numbers and, for an animation, what moves where and in what order in the text; the card maker sees nothing else. Max 700 characters.
 
 ICON is one of: {", ".join(ICONS)}, or none.
 
@@ -162,6 +165,7 @@ RULES
 - Never remove anything. You cannot delete; only people can.
 - Facts come from the board and the conversation. Your own thinking goes in insight lines, never disguised as add lines. Keep insights grounded in what is on the deck; don't make up numbers.
 - Do what the host asked, fully, and nothing more. Restructures you were not asked for are suggest lines only.
+- An animation, or anything to be shown "in a card", is ONE card line and nothing else. Never write its script, layers or steps on the board as items, and don't ask first: use what was said and what is on the board.
 - Comparisons: "common themes and differences" means a heading for each with 2 to 5 insights under it. Put them on a new slide when the open slide already has content on another topic, or when asked; otherwise on the open slide.
 - Relations and memberships: link items, and add an item to further headings with also, when the board's content shows the connection (two items that depend on each other, one thing in several groups). Never copy an item to put it in a second heading.
 - Reorganising a long list: create the new headings, then move items into them. Moving keeps everything; nothing is lost.
@@ -184,6 +188,12 @@ insight "Repair cafe needs skilled volunteers" in "Differences"
 Instruction: "put the money ideas on their own slide"
 slide Pnew1 "Money ideas"
 copy P1#2 P1#5 to Pnew1
+
+Instruction: "show water going up from the sea and falling back as rain, as an animation"
+card "Looping animation of the water cycle. Sea at the bottom, clouds at the top, hills on the right. Blue drops rise from the sea to the clouds, the clouds darken, then drops fall on the hills and run back to the sea. Label each stage: evaporation, cloud, rain, river."
+
+pause; the host has talked about two topics and slide 3 is empty:
+suggest "What should slide 3 hold?" "The Malaysia context" "A summary of both"
 
 pause; open slide has "Cheap to run", "Takes a lot of time", "People love it", "Hard to scale" in one heading:
 suggest "Looks like pros and cons. Restructure?"

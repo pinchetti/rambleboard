@@ -18,6 +18,8 @@ export type Instant =
   | { kind: 'mode'; mode: 'partner' | 'scribe' }
   /** Show words as icons, or words again (slice 13). */
   | { kind: 'icons'; on: boolean }
+  /** Open the box that asks what a new card should show (slice 15). */
+  | { kind: 'cardbox' }
 
 export type Heard =
   | { kind: 'instant'; cmd: Instant }
@@ -73,6 +75,46 @@ function instant(raw: string): Instant | null {
 
 const CARD = /^(?:show|draw|make|give)\s+(?:me|us)\s+(.+)$/i
 
+// ── asking for a card in ordinary words (slice 15) ──
+
+const POLITE = /^(?:(?:please|now)\s+|(?:can|could|would|will)\s+you\s+(?:please\s+)?|(?:i'd like|i want|let's have)\s+)+/i
+const MAKE = "(?:(?:create|make|add|draw|build|generate|do|show|give)(?:\\s+(?:me|us))?\\s+)"
+/** "create a card", "new explainer card": what comes after it is group 1. */
+const NAMES_CARD = new RegExp(`^(?:${MAKE}(?:(?:an?|another|the)\\s+)?|(?:an?|another)\\s+(?=new\\s)|(?=new\\s))(?:new\\s+)?(?:explainer\\s+|animated\\s+)?card\\b(.*)$`, 'i')
+/** Words that join "card" to its subject; "a card reader" has none, so it isn't a request. */
+const JOIN = /^(?:\s*[:,–—-]\s*|\s+(?:about|on|of|for|showing|explaining|describing|that\s+(?:shows|explains|describes)|to\s+(?:show|explain|describe))\s+|\s+(?=(?:how|why|what|when|where)\b))(.+)$/i
+const MOVING = new RegExp(`^${MAKE}(an?\\s+(?:(?:new|short|small|simple|little)\\s+)?(?:animation|explainer|animated\\s+\\w+)\\b.+)$`, 'i')
+
+/** The card a phrase asks for by name: its subject, or '' when it gives none. Null: not a request for one. */
+function namedCard(raw: string): string | null {
+  const t = raw.trim().replace(/[.!?]+$/, '').replace(POLITE, '')
+  const m = NAMES_CARD.exec(t)
+  if (!m) return null
+  if (!m[1].trim()) return ''
+  return JOIN.exec(m[1])?.[1].trim() ?? null
+}
+
+/** "create a card explaining X", without "Board,": clear enough when typed or said on purpose. */
+export function asksForCard(phrase: string): boolean {
+  return !!namedCard(phrase)
+}
+
+/** Filing words that merely mention an animation or a card: "move the animation ideas to Marketing". */
+const FILING = /^(?:add|move|rename|file|group|sort|tick|untick|remove|delete|merge|link|put)\b/i
+
+/** The host wants something to look at, not notes about it: an animation, or something in a card. */
+export function wantsVisual(raw: string): boolean {
+  const t = raw.trim().replace(POLITE, '')
+  if (/\b(?:in|as|into|on)\s+(?:an?|the)\s+(?:new\s+)?(?:card|(?:\w+\s+)?animation)\b(?!\s+(?:reader|payment)s?)/i.test(t)) return true
+  if (FILING.test(t)) return false
+  return /^(?:animate|an?\s+(?:\w+\s+)?animat(?:ion|ed))\b/i.test(t) || /\b(?:create|make|draw|build|generate|show|give|want|need|turn|do|see|like)\b.*\banimat(?:ion|ed|e)\b/i.test(t)
+}
+
+/** Typed words meant for the board: "Board, undo". "Board: too many meetings" is an item. */
+export function saidToBoard(line: string): boolean {
+  return /^\s*(?:hey,?\s+|ok(?:ay)?,?\s+)?board\s*,\s*\S/i.test(line)
+}
+
 export function classify(phrase: string): Heard {
   const text = phrase.trim()
   const wake = WAKE.exec(text)
@@ -80,7 +122,14 @@ export function classify(phrase: string): Heard {
     const rest = text.slice(wake[0].length).trim()
     const cmd = instant(rest)
     if (cmd) return { kind: 'instant', cmd }
-    const card = CARD.exec(rest.replace(/[.!?]+$/, ''))
+    const named = namedCard(rest)
+    if (named !== null) return named ? { kind: 'card', prompt: named } : { kind: 'instant', cmd: { kind: 'cardbox' } }
+    const plain = rest.replace(/[.!?]+$/, '').replace(POLITE, '')
+    const moving = /^animate\s+(.+)$/i.exec(plain)
+    if (moving) return { kind: 'card', prompt: `an animation of ${moving[1].trim()}` }
+    const made = MOVING.exec(plain)
+    if (made) return { kind: 'card', prompt: made[1].trim() }
+    const card = CARD.exec(plain)
     if (card && !/^(?:the\s+)?(?:list|map|mind map|canvas)$/i.test(card[1])) return { kind: 'card', prompt: card[1].trim() }
     if (rest) return { kind: 'directed', instruction: rest }
     return { kind: 'content', text: '' }

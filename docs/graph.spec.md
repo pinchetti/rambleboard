@@ -26,7 +26,7 @@ view lays the board out like Obsidian's graph, so clusters and shared members sh
 - **Non-goals**
   - Relations between items on different slides.
   - Relations between a map item and a canvas shape (the canvas keeps its own links).
-  - Dragging nodes about in the Graph view (it lays itself out; people don't arrange it).
+  - Dragging nodes about in the Graph view. (Added later, in slice 15: [arrange.spec.md](arrange.spec.md).)
   - Relation types with meaning (the label is text; "inherits" has no special drawing).
 
 ## 3. Users

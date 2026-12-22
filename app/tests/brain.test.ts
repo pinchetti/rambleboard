@@ -1,5 +1,5 @@
 import { Store } from '../src/board'
-import { Brain, ROOM_GAP_MS, type BrainUI, type Clock, type View } from '../src/brain'
+import { Brain, HOLD_MS, ROOM_GAP_MS, type BrainUI, type Clock, type View } from '../src/brain'
 import type { OpsRequest } from '../src/api'
 import type { Instant } from '../src/commands'
 
@@ -169,7 +169,7 @@ describe('Brain', () => {
   it('sends wake-word instructions as directed calls with the canvas when drawing', () => {
     const { clock, model, say } = setup('canvas')
     say('Board, group these by who it affects')
-    clock.advance(0)
+    clock.advance(HOLD_MS)
     expect(model.calls[0].req.mode).toBe('directed')
     expect(model.calls[0].req.instruction).toBe('group these by who it affects')
     expect(model.calls[0].req.board).toContain('Canvas')

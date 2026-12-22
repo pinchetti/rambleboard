@@ -166,8 +166,9 @@ export function parseOp(line: string, opts: { partner?: boolean } = {}): ParseRe
     }
     case 'suggest': {
       const text = textArg(t[0])
-      if (!text || t.length > 1) return bad('expected one "suggestion"')
-      return { ok: true, op: { kind: 'suggest', text } }
+      const options = t.slice(1).map((x) => textArg(x))
+      if (!text || options.length === 1 || options.length > 3 || options.some((o) => !o)) return bad('expected one "suggestion", or a "question" and 2 or 3 "answers"')
+      return { ok: true, op: { kind: 'suggest', text, ...(options.length ? { options: options as string[] } : {}) } }
     }
     case 'card': {
       const prompt = textArg(t[0])

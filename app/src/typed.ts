@@ -6,6 +6,7 @@
 import { LineStream, type Store } from './board'
 import { browserClock, type Clock, type View } from './brain'
 import type { Said } from './fusion'
+import { asksForCard, saidToBoard } from './commands'
 import type { Actor } from './types'
 
 export interface TypedDeps {
@@ -36,11 +37,14 @@ export class TypedLines {
   line(line: string, who: Actor): void {
     const { store, log } = this.deps
     const selected = this.deps.selected()
+    // "Board, …" typed, or a card asked for outright, is said to the board too (slice 15).
+    if (who === 'person' && saidToBoard(line)) line = `>${line}`
+    else if (who === 'person' && asksForCard(line)) line = `>Board, ${line}`
     if (line.startsWith('>')) {
       const t = this.clock.now()
       const text = line.slice(1).trim()
       this.deps.said?.(text)
-      this.deps.hear({ text, start: t - 1500, end: t }, this.deps.view() === 'canvas' ? 'presenter' : 'room')
+      this.deps.hear({ text, start: t - 1500, end: t, typed: true }, this.deps.view() === 'canvas' ? 'presenter' : 'room')
       return
     }
     if (selected?.startsWith('S') && who === 'person' && !/^\w+\s+[#SLC]\d/i.test(line) && !line.includes('"')) {

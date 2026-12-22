@@ -112,7 +112,7 @@ class Model:
         t0 = time.perf_counter()
         kwargs = dict(
             model=self.s.card_model,
-            max_tokens=16000,
+            max_tokens=32000,  # an animation has used 15,900, thinking included
             system=CARD_SYSTEM,
             messages=[{"role": "user", "content": ask}],
             **self.s.card_extra,
@@ -129,6 +129,8 @@ class Model:
         self._log("card", self.s.card_model, final.usage, (time.perf_counter() - t0) * 1000, final.stop_reason)
         if final.stop_reason == "refusal":
             raise ModelError("the model declined to make this card")
+        if final.stop_reason == "max_tokens":
+            raise ModelError("it ran too long and was cut off")
         text = "".join(getattr(b, "text", "") for b in final.content if getattr(b, "type", "") == "text")
         return extract_html(text)
 

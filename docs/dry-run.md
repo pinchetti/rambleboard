@@ -42,7 +42,7 @@ cd app && npm run dev                          # the board, http://127.0.0.1:518
 - [ ] Say "tick that" after covering an issue; say "Board, switch to the list" to show progress.
 
 **Thinking partner**
-- [ ] On slide 1, ramble six or so ideas (room mode or `> ` lines). **+ Slide**, then say or type `> Board, compare the ideas on slide 1: common themes and differences`. Within about 10 s, headings and italic ✦ insights write themselves in. `Z` takes them out one by one.
+- [ ] On slide 1, ramble six or so ideas (room mode or `> ` lines). **New slide**, then say or type `> Board, compare the ideas on slide 1: common themes and differences`. Within about 10 s, headings and italic ✦ insights write themselves in. `Z` takes them out one by one.
 - [ ] Ramble a few points for and against something, then stop talking for 5 s. A chip appears at the top ("Looks like pros and cons. Restructure?"). Nothing on the board moves. **Yes** restructures it; × dismisses it.
 - [ ] "Board, put the X ideas on their own slide": a new slide opens with copies. `Z` until the slide goes and you're back.
 - [ ] Decide for the session: in the room, someone saying "yes" never accepts a chip (only "Board, yes" does). If chips would distract the group, untick *More → Partner suggests on pauses*. Pick the **Board** mode for each part: *Scribe* for intake (fast, records only), *Partner* when you want analysis. Try "Board, scribe mode" and "Board, partner mode" out loud.
@@ -61,9 +61,15 @@ cd app && npm run dev                          # the board, http://127.0.0.1:518
 - [ ] If the scribe draws links nobody said, switch to **Scribe** only for intake and remove them with `remove R2`; note the speech for tuning.
 
 **Cards**
-- [ ] Say "Board, show me how a context window fills up" (or **Card…**). A placeholder appears at once; the card arrives in 10–40 seconds.
-- [ ] **Card library** puts a ready-made card up instantly. Use these for anything you know you'll want; generated cards are the backup, not the plan.
-- [ ] Close a card with ×. Drag its green bar to move it, the corner to resize.
+- [ ] Say "Board, create a card showing how a context window fills up" (or "Board, animate…", or **Card…**). "drawing… 1 s" appears at once; the card arrives in 10–40 seconds, on the slide you asked from even if you have moved on.
+- [ ] Ramble one: "Board, show money trickling down a pyramid… and being paid back up by the workers… as an animation". One card appears and none of it lands on the board as steps. Then mention an animation without "Board,": a chip offers to make it.
+- [ ] **Card… → Ready-made** puts a prepared card up instantly. Use these for anything you know you'll want; generated cards are the backup, not the plan.
+- [ ] Close a card with ×. Drag its green bar to move it, any edge or corner to resize. The map moves over to make room.
+
+**Dragging (slice 15)**
+- [ ] On the map, drag a heading: its items come along. Drag an item into open space: it stays there. Drop it in a list or on a heading: it is filed there (a line shows where).
+- [ ] Keep talking after rearranging: nothing you placed moves. Right-click → **Put it back** or **Tidy the map**.
+- [ ] In the list (`L`), drag rows and headings to reorder them.
 
 ## 5. Things that go wrong, and what to do
 

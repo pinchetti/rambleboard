@@ -9,6 +9,8 @@ import { Listener } from './listen'
 import { cardFile, cardLibrary, health, makeCard, styleFromGuide, usage } from './api'
 import { exportHtml, exportPng } from './exporter'
 import { Cards } from './cardLife'
+import { CardBox } from './cardBox'
+import { isFree } from './arrange'
 import { penStroke } from './pen'
 import { headingsFor, linesFor, setHeadings, setLines } from './rough'
 import { LOCAL_STYLES } from './localStyles'
@@ -22,9 +24,10 @@ import { SlideCamera } from './camera'
 import { deckTheme, StyleLibrary, styleFileName } from './styles'
 import { download, esc, stamp } from './exporter'
 import type { Instant } from './commands'
-import type { Actor, Board } from './types'
+import type { Actor, Board, Op } from './types'
 import { DEFAULT_THEME, backdropCss, fontFaces, forCards, themedSvg, themeVars, type Theme } from './theme'
 import { Chips } from './chips'
+import { controlsOf, dress, dressButton } from './controls'
 import { PartnerStream } from './partner'
 import { deckText } from './deckText'
 import { SYNTH_MARK } from './board'
@@ -46,7 +49,13 @@ const styleCss = (): string => (deck.theme ? themeVars(deck.theme) + fontFaces(d
 const themeEl = document.createElement('style')
 themeEl.id = 'rb-theme'
 document.head.append(themeEl)
-themeEl.textContent = styleCss()
+/** Put the style on the page: its CSS and its set of buttons (slice 16). */
+function wearStyle(): void {
+  themeEl.textContent = styleCss()
+  document.body.dataset.controls = controlsOf(theme())
+}
+dress(document.body)
+wearStyle()
 setLines(linesFor(theme().look))
 setHeadings(headingsFor(theme().look))
 const mapSvg = $<HTMLElement>('board') as unknown as SVGSVGElement
@@ -112,6 +121,13 @@ function select(key: string | null): void {
 map.onSelect = select
 list.onSelect = select
 canvas.onSelect = select
+/** Something was dragged to another place (slice 15). */
+function arrange(op: Op): void {
+  const r = store.apply(op, 'person')
+  if (!r.ok && !r.error?.endsWith('already there')) log(r.error ?? 'could not move that')
+}
+map.onArrange = arrange
+list.onArrange = arrange
 list.onTick = (id, ticked) => store.applyLine(`${ticked ? 'tick' : 'untick'} ${id}`, 'person')
 
 store.subscribe((board, reason) => {
@@ -123,12 +139,14 @@ store.subscribe((board, reason) => {
   map.render(board, instant)
   canvas.render(board, instant)
   cards.render(board)
+  map.setRoom(cards.room())
   if (view === 'list') list.render(board, selected)
   saved.keepBoard(board)
 })
 map.render(store.board, true)
 canvas.render(store.board, true)
 cards.render(store.board)
+map.setRoom(cards.room())
 
 /** An empty board for the open slide (undoable): its title stays. */
 function freshBoard(): Board {
@@ -142,13 +160,13 @@ function setView(v: View): void {
   // Opacity, not display: text must stay measurable in hidden views.
   mapSvg.classList.toggle('off', v !== 'map')
   canvasSvg.classList.toggle('off', v !== 'canvas')
-  cards.visible = v === 'canvas'
+  cards.visible = v !== 'list'
   for (const n of ['map', 'list', 'canvas'] as const) $(`view-${n}`).classList.toggle('on', v === n)
   if (v === 'list') list.render(store.board, selected)
-  if (v === 'canvas') cards.position()
+  if (v !== 'list') cards.position()
 }
 
-if (saved.view !== 'map') setView(saved.view)
+setView(saved.view)
 
 // ── the brain: speech → commands, cards and model calls ───────────────
 
@@ -165,10 +183,11 @@ function runInstant(cmd: Instant): void {
   else if (cmd.kind === 'stop') void setListen('off')
   else if (cmd.kind === 'template') setTemplate(cmd.key)
   else if (cmd.kind === 'slide') newSlide()
+  else if (cmd.kind === 'cardbox') void cardBox.open()
   else if (cmd.kind === 'yes') {
     const t = chips.accept()
     if (t) brain.accept(t)
-    else log('no suggestion to accept')
+    else log(chips.list.length ? 'that one offers a choice: say which, or click it' : 'no suggestion to accept')
   } else if (cmd.kind === 'mode') {
     setMode(cmd.mode)
   } else if (cmd.kind === 'icons') {
@@ -228,10 +247,28 @@ function paintChips(): void {
       el.className = 'chip'
       el.innerHTML = `<span class="mark">${SYNTH_MARK}</span><span class="t"></span><button class="ok" title="Do it (or say: Board, yes)">Yes</button><button class="x" title="Dismiss (or say: Board, no)" aria-label="Dismiss">×</button>`
       el.querySelector('.t')!.textContent = c.text
-      el.querySelector<HTMLButtonElement>('.ok')!.onclick = () => {
+      const ok = el.querySelector<HTMLButtonElement>('.ok')!
+      ok.onclick = () => {
         const t = chips.accept(c.id)
         if (t) brain.accept(t)
       }
+      // A choice: a button for each answer instead of Yes.
+      if (c.options.length)
+        ok.replaceWith(
+          ...c.options.map((o) => {
+            const b = document.createElement('button')
+            b.className = 'ok'
+            b.textContent = o
+            b.title = `Or say: Board, ${o}`
+            b.onclick = () => {
+              const got = chips.choose(c.id, o)
+              if (got) brain.choose(got.text, got.option)
+            }
+            dressButton(b)
+            return b
+          }),
+        )
+      else dressButton(ok, 'yes')
       el.querySelector<HTMLButtonElement>('.x')!.onclick = () => chips.dismiss(c.id)
       return el
     }),
@@ -273,13 +310,15 @@ const brain = new Brain(store, {
     proactive: () => proactiveBox.checked,
     chips: () => chips.list.length,
     deck: () => deckText(deck, store.board),
-    stream: (pause) =>
-      new PartnerStream({ session, suggest: (t) => void chips.add(t), card: (p) => requestCard(p), log }, { pause }),
+    stream: (pause, visual) =>
+      new PartnerStream({ session, suggest: (t, options) => void chips.add(t, options), card: (p) => requestCard(p), log }, { pause, visual }),
+    pick: (said) => chips.pick(said),
   },
   view: () => view,
   voice: () => theme().voice ?? '',
   run: runInstant,
   card: (prompt) => requestCard(prompt),
+  offer: (text) => void chips.add(text, []),
   log,
   busy: (on) => {
     statusState.busy = on
@@ -300,6 +339,9 @@ session.onChange((e) => {
     typed.stop() // a demo or pasted lines stop at the slide they started on
     camera.cancel()
     select(null)
+    // An empty slide opens on the map, not on whichever page the last one was left on.
+    const b = store.board
+    if (view !== 'map' && !b.items.length && !b.categories.length && !b.shapes.length && !b.cards.length) setView('map')
     map.frame(250, performance.now() + 1000) // the camera goes straight to the new board
   }
   paintPages()
@@ -407,8 +449,8 @@ $('slides').addEventListener('click', () => {
   pagesEl.hidden = !pagesEl.hidden
   saved.sidebar = !pagesEl.hidden
   paintPages()
-  map.resize()
   cards.position()
+  map.setRoom(cards.room())
 })
 if (!saved.sidebar) pagesEl.hidden = true
 $('present').addEventListener('click', () => presentDeck(session.shownIndex()))
@@ -477,14 +519,27 @@ const menu = $('ctx')
 function closeMenu(): void {
   menu.hidden = true
 }
-function openMenu(x: number, y: number, l: Label): void {
-  const to = l.link ? pageOf(deck, l.link) : undefined
+/** Undoing what was dragged on the map: one label, or all of them (slice 15). */
+function tidyEntries(l: Label | null): [string, () => void][] {
+  const shape = TEMPLATES[store.board.template].shape
+  const pins = store.board.pins[shape]
+  if (view !== 'map' || !pins || !isFree(shape)) return []
+  return [
+    ...(l && pins[l.ref] ? [['Put it back', () => arrange({ kind: 'pin', ref: l.ref, shape, pin: null })] as [string, () => void]] : []),
+    ['Tidy the map', () => arrange({ kind: 'tidy', shape })],
+  ]
+}
+function openMenu(x: number, y: number, l: Label | null): void {
+  const to = l?.link ? pageOf(deck, l.link) : undefined
   const entries: [string, () => void][] = to
     ? [
         [`Go to slide ${pageNumber(deck, to.id)}: ${pageTitle(to)}`, () => goTo(to.id)],
-        ['Unlink', () => void store.apply({ kind: 'pagelink', ref: l.ref, page: null }, 'person')],
+        ['Unlink', () => void store.apply({ kind: 'pagelink', ref: l!.ref, page: null }, 'person')],
       ]
-    : [[`New slide: "${l.text}"`, () => newSlide(l.text, l.ref)]]
+    : l
+      ? [[`New slide: "${l.text}"`, () => newSlide(l.text, l.ref)]]
+      : []
+  entries.push(...tidyEntries(l))
   menu.replaceChildren(
     ...entries.map(([text, run]) => {
       const b = document.createElement('button')
@@ -506,7 +561,7 @@ function openMenu(x: number, y: number, l: Label): void {
 for (const el of [mapSvg, canvasSvg, $('list')] as Element[]) {
   el.addEventListener('contextmenu', (e) => {
     const l = labelAt(e.target)
-    if (!l) return
+    if (!l && !tidyEntries(null).length) return
     e.preventDefault()
     const me = e as MouseEvent
     openMenu(me.clientX, me.clientY, l)
@@ -577,7 +632,7 @@ async function setStyle(t: Theme): Promise<void> {
   session.setTheme(deckTheme(t))
   setLines(linesFor(t.look))
   setHeadings(headingsFor(t.look))
-  themeEl.textContent = styleCss()
+  wearStyle()
   paintStyleSel()
   await fontsOf(t)
   redraw()
@@ -626,7 +681,8 @@ if (deck.theme?.fontFiles?.length) void fontsOf(deck.theme).then(redraw)
 
 // ── cards ─────────────────────────────────────────────────────────────
 
-const cardLife = new Cards(store, (prompt) => makeCard(prompt, forCards(deck.theme)), () => setView('canvas'))
+/** Cards float over the map and the canvas; only the list has no room for one. */
+const cardLife = new Cards(store, (prompt) => makeCard(prompt, forCards(deck.theme)), () => view === 'list' && setView('map'), session)
 function requestCard(prompt: string): void {
   void cardLife.request(prompt)
 }
@@ -634,25 +690,15 @@ cards.onPlace = (id, x, y, w, h) => cardLife.move(id, x, y, w, h)
 cards.onClose = (id) => cardLife.close(id)
 cards.onRetry = (id) => void cardLife.retry(id)
 
-$('card').addEventListener('click', () => {
-  const p = window.prompt('What should the card show? (e.g. "how a context window fills up")')
-  if (p?.trim()) requestCard(p.trim())
+const cardBox = new CardBox($<HTMLDialogElement>('card-box'), {
+  ask: requestCard,
+  library: cardLibrary,
+  use: (name, file) =>
+    void cardFile(file)
+      .then((html) => cardLife.fromLibrary(name, html))
+      .catch((e: Error) => log(e.message)),
 })
-
-void cardLibrary().then((items) => {
-  const sel = $<HTMLSelectElement>('library')
-  for (const it of items) sel.append(new Option(it.name, it.file))
-  sel.addEventListener('change', async () => {
-    const file = sel.value
-    sel.value = ''
-    if (!file) return
-    try {
-      cardLife.fromLibrary(items.find((i) => i.file === file)?.name ?? file, await cardFile(file))
-    } catch (e) {
-      log((e as Error).message)
-    }
-  })
-})
+$('card').addEventListener('click', () => void cardBox.open())
 
 // ── drawing ───────────────────────────────────────────────────────────
 
@@ -668,6 +714,7 @@ canvas.onPlace = (id, x, y) => store.apply({ kind: 'place', ref: id, x, y }, 'pe
 listener.onPartial = (p) => {
   partial = p.text
   paintTranscript()
+  brain.talking(p)
 }
 listener.onFinal = (p) => {
   partial = ''
@@ -782,7 +829,7 @@ reducedBox.addEventListener('change', applyReduced)
 
 let spaceDown = false
 window.addEventListener('keydown', (e) => {
-  const typing = (e.target as HTMLElement).closest('input, select, textarea')
+  const typing = (e.target as HTMLElement).closest('input, select, textarea, dialog')
   if (typing) {
     if (e.key === 'Escape') (e.target as HTMLElement).blur()
     return
@@ -825,8 +872,8 @@ window.addEventListener('keyup', (e) => {
 })
 window.addEventListener('resize', () => {
   closeMenu()
-  map.resize()
   cards.position()
+  map.setRoom(cards.room())
 })
 
 // ── service status ────────────────────────────────────────────────────
@@ -887,7 +934,7 @@ function loop(now: number): void {
   if (perf.on) perf.frames.push(raw)
   map.frame(dt, now)
   canvas.frame(dt)
-  if (view === 'canvas') cards.position()
+  if (view !== 'list') cards.position()
   meter.style.width = `${Math.min(100, listener.level * 140).toFixed(0)}%`
   if (perf.on && perf.waiting && map.queue.length === 0) {
     perf.on = false

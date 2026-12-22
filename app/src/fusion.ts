@@ -10,6 +10,8 @@ export interface Said {
   text: string
   start: number // ms, performance clock
   end: number
+  /** Typed, so it is all there: nothing more to wait for. */
+  typed?: boolean
 }
 
 export interface Drawn {

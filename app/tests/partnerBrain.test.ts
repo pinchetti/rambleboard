@@ -1,5 +1,5 @@
 import { Store } from '../src/board'
-import { Brain, PAUSE_MS, PARTNER_GAP_MS, type BrainUI, type Clock } from '../src/brain'
+import { Brain, HOLD_MS, PAUSE_MS, PARTNER_GAP_MS, type BrainUI, type Clock } from '../src/brain'
 import type { OpsRequest, PartnerRequest } from '../src/api'
 import type { Instant } from '../src/commands'
 
@@ -74,7 +74,7 @@ describe('routing to the partner', () => {
   it('"Board, …" goes to the partner with the whole deck (REQ-003)', async () => {
     const { clock, scribe, partner, say, streamed } = setup()
     say('Board, compare the ideas on slide 1: common themes and differences')
-    clock.advance(0)
+    clock.advance(HOLD_MS)
     expect(scribe.calls).toHaveLength(0)
     expect(partner.calls).toHaveLength(1)
     const req = partner.calls[0].req
@@ -89,7 +89,7 @@ describe('routing to the partner', () => {
   it('with the partner off, "Board, …" goes to the scribe as before (REQ-021)', () => {
     const { clock, scribe, partner, say } = setup({ partnerOn: false })
     say('Board, group those under admin')
-    clock.advance(0)
+    clock.advance(HOLD_MS)
     expect(partner.calls).toHaveLength(0)
     expect(scribe.calls[0].req.mode).toBe('directed')
   })
@@ -197,13 +197,13 @@ describe('the partner / scribe toggle', () => {
     const { clock, scribe, partner, say, state } = setup()
     state.on = false // scribe mode
     say('Board, group those under admin')
-    clock.advance(0)
+    clock.advance(HOLD_MS)
     expect(scribe.calls.map((c) => c.req.mode)).toEqual(['directed'])
     scribe.calls[0].answer('')
     return settle().then(() => {
       state.on = true // partner mode
       say('Board, compare slide 1 and slide 2')
-      clock.advance(0)
+      clock.advance(HOLD_MS)
       expect(partner.calls).toHaveLength(1)
       expect(scribe.calls).toHaveLength(1)
     })
