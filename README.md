@@ -40,6 +40,8 @@ server/.venv/Scripts/python server/app.py
 
 The first start downloads the Whisper speech model (about 500 MB for `small.en`).
 
+**Using Ollama instead of Claude:** set `RB_PROVIDER=ollama` in `.env`. The service then talks to the local Ollama service (its Anthropic-compatible API on port 11434), with `deepseek-v4.1-flash:1214-cloud` for the board, cards and the partner unless `OLLAMA_MODEL` says otherwise. Cloud models need `ollama signin` on the computer; no key goes in `.env` for this.
+
 **2. The board:**
 
 ```

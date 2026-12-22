@@ -21,7 +21,7 @@ PRICES: dict[str, tuple[float, float]] = {
 
 @dataclass
 class Settings:
-    provider: str  # "anthropic" | "deepseek" | "offline"
+    provider: str  # "anthropic" | "ollama" | "deepseek" | "offline"
     base_url: str | None
     api_key: str | None
     board_model: str
@@ -57,6 +57,26 @@ def load() -> Settings:
             port=port,
             partner_model=os.getenv("PARTNER_MODEL_DEEPSEEK", board),
             partner_on=partner_on,
+        )
+    if provider == "ollama":
+        # The local Ollama service, through its Anthropic-compatible API: same SDK, same code path.
+        # Cloud models (":cloud") run on Ollama's servers under this computer's `ollama signin`;
+        # Ollama needs no key here, so no other service's key is sent to it.
+        model = os.getenv("OLLAMA_MODEL", "deepseek-v4.1-flash:1214-cloud")
+        no_thinking = {"thinking": {"type": "disabled"}}
+        return Settings(
+            provider="ollama",
+            base_url=os.getenv("OLLAMA_URL", "http://127.0.0.1:11434"),
+            api_key=os.getenv("OLLAMA_API_KEY") or "ollama",
+            board_model=model,
+            card_model=os.getenv("OLLAMA_CARD_MODEL", model),
+            whisper_model=whisper,
+            port=port,
+            # Lines stream as the model goes; thinking first would only delay them.
+            board_extra=no_thinking,
+            partner_model=os.getenv("OLLAMA_PARTNER_MODEL", model),
+            partner_on=partner_on,
+            partner_extra=no_thinking,
         )
     if provider == "offline":
         return Settings("offline", None, None, "offline", "offline", whisper, port)
