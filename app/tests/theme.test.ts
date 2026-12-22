@@ -102,7 +102,7 @@ describe('the built-in styles', () => {
     expect(cyber.look).toEqual({ glow: true, circuit: true, pattern: 'skyline' })
     expect(themeVars(cyber)).toContain('drop-shadow')
     const book = BUILT_IN.find((t) => t.name === 'Leather notebook')!
-    expect(book.look).toEqual({ sketch: true, bold: true, ruled: true, leather: true })
+    expect(book.look).toEqual({ sketch: true, bold: true, ruled: true, leather: true, heading: 'highlight' })
     expect(themeVars(book)).toContain('font-weight:700')
     expect(findTheme(BUILT_IN, 'the leather notebook style')).toBe(book)
   })

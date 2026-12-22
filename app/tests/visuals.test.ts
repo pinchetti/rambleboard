@@ -1,6 +1,7 @@
 /** Slice 13: post-it headings, background patterns, the circuit (Cyberpunk) look, the Icons switch. Spec: docs/visuals.spec.md */
+import { existsSync, readFileSync } from 'node:fs'
 import { BUILT_IN, DEFAULT_THEME, backdropCss, themeVars, validTheme } from '../src/theme'
-import { connector, linesFor, postIt, NOTE_COLOURS, roughEllipse, roughRect, setLines } from '../src/rough'
+import { HIGHLIGHTERS, connector, headingsFor, highlightRing, linesFor, postIt, NOTE_COLOURS, roughEllipse, roughRect, setLines, speechBubble } from '../src/rough'
 import { iconHeading, iconize } from '../src/iconWords'
 import { classify } from '../src/commands'
 
@@ -43,7 +44,7 @@ describe('background patterns (REQ-005, REQ-006)', () => {
   const fills = (svg: string) => [...svg.matchAll(/fill="(#[0-9a-f]{6})"/gi)].map((m) => m[1].toLowerCase())
   const near = (a: string, b: string) => rgb(a).every((v, i) => Math.abs(v - rgb(b)[i]) <= 10)
 
-  it.each(['Rambleboard', 'Clean', 'Chalkboard'])('%s gets a two-shade pattern close to its paper', (n) => {
+  it.each(['Rambleboard', 'Chalkboard'])('%s gets a two-shade pattern close to its paper', (n) => {
     const t = byName(n)
     const css = backdropCss(t)
     expect(css).toContain('main')
@@ -53,8 +54,13 @@ describe('background patterns (REQ-005, REQ-006)', () => {
     for (const s of shades) expect(near(s, t.colors.paper), `${s} vs paper ${t.colors.paper}`).toBe(true)
   })
 
+  it('Clean is one plain colour', () => {
+    expect(byName('Clean').look?.pattern).toBe('none')
+    expect(backdropCss(byName('Clean'))).toBe('')
+  })
+
   it('patterns differ between styles', () => {
-    const a = uri(backdropCss(byName('Rambleboard'))), b = uri(backdropCss(byName('Clean'))), c = uri(backdropCss(byName('Chalkboard')))
+    const a = uri(backdropCss(byName('Rambleboard'))), b = uri(backdropCss(validTheme({ name: 'Imported' })!)), c = uri(backdropCss(byName('Chalkboard')))
     expect(new Set([a.replace(/#[0-9a-f]{6}/gi, ''), b.replace(/#[0-9a-f]{6}/gi, ''), c.replace(/#[0-9a-f]{6}/gi, '')]).size).toBe(3)
   })
 
@@ -232,5 +238,117 @@ describe('crisp boxes for the tidy styles (REQ-016)', () => {
   it('keeps smooth curved connectors (circuit traces are only for Cyberpunk)', () => {
     setLines('crisp')
     expect(connector(0, 0, 300, 120)).toMatch(/ C /)
+  })
+})
+
+describe('each style draws its headings its own way (REQ-001, REQ-017..REQ-019)', () => {
+  it('post-its only where asked (the Offload Clinic); highlighter for Leather; bubbles for Rambleboard; plain elsewhere', () => {
+    expect(headingsFor({ heading: 'postit' })).toBe('postit')
+    expect(headingsFor(byName('Leather notebook').look)).toBe('highlight')
+    expect(headingsFor(DEFAULT_THEME.look)).toBe('bubble')
+    for (const n of ['Clean', 'Cyberpunk']) expect(headingsFor(byName(n).look), n).toBe('plain')
+    expect(headingsFor(byName('Chalkboard').look)).toBe('underline')
+    expect(headingsFor(undefined), 'an imported style without a heading look').toBe('plain')
+    expect(headingsFor({ heading: 'bubble', circuit: true }), 'a circuit board keeps its frames').toBe('plain')
+  })
+
+  it('a style file can ask for a heading look and the cork; nonsense is dropped', () => {
+    expect(validTheme({ name: 'X', look: { heading: 'postit', pattern: 'cork' } })!.look).toEqual({ heading: 'postit', pattern: 'cork' })
+    expect(validTheme({ name: 'X', look: { heading: 'tattoo' } })!.look).toBeUndefined()
+  })
+
+  it('draws a speech bubble: a box with a curved tail pointing back towards the title', () => {
+    const right = speechBubble(160, 42, 1), left = speechBubble(160, 42, -1)
+    expect(right, 'curved, not a straight wedge').toMatch(/ Q | C /)
+    const pr = pts(right.replace(/A [\d.]+ [\d.]+ 0 0 1 /g, 'L ')), pl = pts(left.replace(/A [\d.]+ [\d.]+ 0 0 1 /g, 'L '))
+    // The tail reaches below the box (centred on 0, 0), on the side nearer the title.
+    const tipR = pr.reduce((a, b) => (b[1] > a[1] ? b : a)), tipL = pl.reduce((a, b) => (b[1] > a[1] ? b : a))
+    expect(tipR[1], 'below the box').toBeGreaterThan(21 + 6)
+    expect(tipR[0], 'a heading right of the title points left').toBeLessThan(0)
+    expect(tipL[0], 'a heading left of the title points right').toBeGreaterThan(0)
+  })
+
+  it('rings a heading in highlighter: a closed loop round the box, in at least four colours', () => {
+    expect(new Set(HIGHLIGHTERS).size).toBeGreaterThanOrEqual(4)
+    const ring = pts(highlightRing(160, 42, 3))
+    const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1])
+    expect(Math.min(...xs)).toBeLessThan(-80 + 4)
+    expect(Math.max(...xs)).toBeGreaterThan(80 - 4)
+    expect(Math.min(...ys)).toBeLessThan(-21 + 4)
+    expect(Math.max(...ys)).toBeGreaterThan(21 - 4)
+    expect(highlightRing(160, 42, 3)).toBe(highlightRing(160, 42, 3))
+  })
+})
+
+describe('Rambleboard bubbles and the Offload Clinic corkboard (REQ-019, REQ-020)', () => {
+  const uri = (css: string) => decodeURIComponent(/url\("data:image\/svg\+xml,([^"]+)"\)/.exec(css)?.[1] ?? '')
+
+  it('Rambleboard\'s page is overlapping speech bubbles of various sizes saying Ramble and Blah blah', () => {
+    expect(DEFAULT_THEME.look).toMatchObject({ heading: 'bubble', pattern: 'bubbles' })
+    const svg = uri(backdropCss(DEFAULT_THEME))
+    const bubbles = [...svg.matchAll(/<path class="bubble"[^>]*d="([^"]+)"/g)].map((m) => m[1])
+    expect(bubbles.length, 'a page full of bubbles').toBeGreaterThanOrEqual(8)
+    const widths = bubbles.map((d) => { const x = pts(d.replace(/A [\d.]+ [\d.]+ 0 0 [01] /g, 'L ')).map((p) => p[0]); return Math.max(...x) - Math.min(...x) })
+    expect(Math.max(...widths) / Math.min(...widths), 'various sizes').toBeGreaterThan(1.6)
+    expect(svg).toContain('>Ramble<')
+    expect(svg).toMatch(/>Blah blah</)
+    // "Blah blah blah" is three Blahs stacked.
+    expect(svg).toMatch(/<text[^>]*>(?:<tspan[^>]*>Blah<\/tspan>){3}<\/text>/)
+  })
+
+  it('Rambleboard\'s bubbles are half as far from the paper as the other patterns\' shapes', () => {
+    const fills = (svg: string) => [...new Set([...svg.matchAll(/fill="(#[0-9a-f]{6})"/gi)].map((m) => m[1].toLowerCase()))]
+    const gap = (h: string) => Math.max(...rgb(h).map((v, i) => Math.abs(v - rgb(DEFAULT_THEME.colors.paper)[i])))
+    const bubbles = fills(uri(backdropCss(DEFAULT_THEME))).map(gap)
+    const blobs = fills(uri(backdropCss({ ...DEFAULT_THEME, look: { pattern: 'blobs' } }))).map(gap)
+    expect(Math.max(...bubbles)).toBeLessThanOrEqual(Math.ceil(Math.max(...blobs) / 2))
+    expect(Math.min(...bubbles), 'still visible').toBeGreaterThan(0)
+  })
+
+  it('the cork is cork-brown with grain, the same every time, and items sit on it as pale cards', () => {
+    const t = validTheme({ name: 'Offload', colors: { paper: '#f2efe9' }, look: { heading: 'postit', pattern: 'cork' } })!
+    const css = backdropCss(t)
+    expect(css).toBe(backdropCss(t))
+    const base = /background-color:(#[0-9a-f]{6})/i.exec(css)?.[1]
+    expect(base, 'a base colour').toBeTruthy()
+    const [r, g, b] = rgb(base!)
+    expect(r > g && g > b, `${base} is brown`).toBe(true)
+    expect(uri(css).match(/<(?:ellipse|circle|path)/g)?.length ?? 0, 'grain').toBeGreaterThan(40)
+    expect(css).toMatch(/\.node\.item[^{]*\.shape\{fill:/)
+  })
+})
+
+describe('the R speech bubble and the desktop launcher (REQ-021, REQ-022)', () => {
+  const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8')
+
+  it('the page\'s favicon is a speech bubble with an R', () => {
+    expect(read('../index.html')).toMatch(/<link rel="icon"[^>]*href="\/favicon\.svg"/)
+    const svg = read('../public/favicon.svg')
+    expect(svg, 'a bubble with a tail').toMatch(/<path[^>]*d="[^"]*Q[^"]*"/)
+    expect(svg).toMatch(/>R<\/text>/)
+    expect(existsSync(new URL('../public/rambleboard.ico', import.meta.url)), 'the shortcut icon').toBe(true)
+  })
+
+  it('the launcher starts only what is not running, then opens the board', () => {
+    const start = read('../../scripts/start-rambleboard.ps1')
+    expect(start).toMatch(/Test-Port 8790/)
+    expect(start).toMatch(/Test-Port 5181/)
+    expect(start).toMatch(/Start-Process 'http:\/\/127\.0\.0\.1:5181\/'/)
+    const install = read('../../scripts/install-shortcut.ps1')
+    expect(install).toMatch(/start-rambleboard\.ps1/)
+    expect(install).toMatch(/rambleboard\.ico/)
+  })
+})
+
+describe('Chalkboard: underlined headings, items without boxes (REQ-023, REQ-024)', () => {
+  it('Chalkboard asks for both, and a style file can too', () => {
+    expect(byName('Chalkboard').look).toMatchObject({ heading: 'underline', boxless: true })
+    expect(validTheme({ name: 'X', look: { heading: 'underline', boxless: true } })!.look).toEqual({ heading: 'underline', boxless: true })
+  })
+
+  it('hides item outlines, but not while an item is selected', () => {
+    const css = themeVars(byName('Chalkboard'))
+    expect(css).toContain('.node.item:not(.selected) .shape{stroke:transparent}')
+    expect(themeVars(byName('Clean'))).not.toContain('.node.item:not(.selected) .shape{stroke:transparent}')
   })
 })

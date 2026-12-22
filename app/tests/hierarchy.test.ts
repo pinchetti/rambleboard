@@ -109,8 +109,8 @@ describe('hierarchy template', () => {
     expect(boardText(s.board)).toContain('Template: Hierarchy')
   })
 
-  it('lays a tree out left to right: each level to the right of the one before, parents level with their children', () => {
-    const pos = treeLayout(200, [
+  it('lays a tree out top to bottom like an org chart: each level below the one before, parents centred over their children', () => {
+    const tree = [
       { key: 'growth', w: 120, items: [
         { id: '#1', w: 150, children: [
           { id: '#2', w: 120, children: [{ id: '#3', w: 90, children: [] }] },
@@ -119,23 +119,49 @@ describe('hierarchy template', () => {
       ] },
       { key: 'money', w: 100, items: [{ id: '#5', w: 110, children: [] }] },
       { key: 'empty', w: 90, items: [] },
-    ])
+    ]
+    const pos = treeLayout(200, tree)
     const p = (k: string) => pos.get(k)!
-    expect(p('cat:growth').x).toBeGreaterThan(100)
-    expect(p('#1').x).toBeGreaterThan(p('cat:growth').x + 60)
-    expect(p('#2').x).toBeGreaterThanOrEqual(p('#1').x + 150)
-    expect(p('#3').x).toBeGreaterThanOrEqual(p('#2').x + 120)
-    expect(p('#4').x).toBe(p('#2').x)
-    // #2 has one child, so they share a row; #1 sits midway between #2 and #4.
-    expect(p('#2').y).toBe(p('#3').y)
-    expect(p('#1').y).toBeCloseTo((p('#2').y + p('#4').y) / 2)
-    expect(p('cat:growth').y).toBe(p('#1').y)
-    // Rows never collide, and empty categories still get a row.
-    const ys = ['#3', '#4', '#5', 'cat:empty'].map((k) => p(k).y)
-    for (let i = 1; i < ys.length; i++) expect(ys[i]).toBeGreaterThan(ys[i - 1])
-    // Centred vertically on the title.
-    const all = [...pos].filter(([k]) => k !== 'root').map(([, v]) => v.y)
-    expect(Math.min(...all) + Math.max(...all)).toBeCloseTo(0)
+    const w: Record<string, number> = { '#1': 150, '#2': 120, '#3': 90, '#4': 140, '#5': 110 }
+    // Items are drawn from x rightwards; their middle is x + w/2. Headings and the title are centred.
+    const mid = (k: string) => (k.startsWith('#') ? p(k).x + w[k] / 2 : p(k).x)
+    expect(p('root')).toMatchObject({ x: 0, y: 0 })
+    // The headings are one row under the title, left to right in order, centred under it.
+    const cats = ['cat:growth', 'cat:money', 'cat:empty']
+    for (const c of cats) expect(p(c).y, c).toBe(p('cat:growth').y)
+    expect(p('cat:growth').y).toBeGreaterThan(40)
+    expect(mid('cat:growth')).toBeLessThan(mid('cat:money'))
+    expect(mid('cat:money')).toBeLessThan(mid('cat:empty'))
+    expect(mid('cat:growth') + mid('cat:empty')).toBeCloseTo(0, 0)
+    // Each level lower than its parent; one level, one row.
+    expect(p('#1').y).toBeGreaterThan(p('cat:growth').y + 40)
+    expect(p('#2').y).toBeGreaterThan(p('#1').y + 40)
+    expect(p('#3').y).toBeGreaterThan(p('#2').y + 40)
+    expect(p('#4').y).toBe(p('#2').y)
+    // Parents sit over the middle of their children.
+    expect(mid('#1')).toBeCloseTo((mid('#2') + mid('#4')) / 2)
+    expect(mid('#2')).toBeCloseTo(mid('#3'))
+    expect(mid('cat:growth')).toBeCloseTo(mid('#1'))
+    // Siblings side by side never overlap (each with room for its tick).
+    expect(p('#2').x + 120 + 20).toBeLessThan(p('#4').x)
+    // Lines run down from parent to child.
+    for (const k of ['cat:growth', '#1', '#2', '#3', '#4', '#5']) expect(p(k).link, k).toBe('down')
+  })
+
+  it('stacks four or more childless items under their parent as a list, joined by a rake', () => {
+    const items = ['#1', '#2', '#3', '#4', '#5'].map((id) => ({ id, w: 100, children: [] }))
+    const pos = treeLayout(200, [{ key: 'team', w: 120, items }, { key: 'pair', w: 80, items: items.slice(0, 2).map((i) => ({ ...i, id: i.id + 'b' })) }])
+    const p = (k: string) => pos.get(k)!
+    const xs = new Set(items.map((i) => p(i.id).x))
+    expect(xs.size, 'one column').toBe(1)
+    for (let i = 1; i < items.length; i++) expect(p(items[i].id).y).toBeGreaterThan(p(items[i - 1].id).y + 30)
+    for (const i of items) expect(p(i.id).link).toBe('rake')
+    expect(p('#1').y).toBeGreaterThan(p('cat:team').y)
+    // Indented under the heading, starting inside its width.
+    expect(p('#1').x).toBeGreaterThan(p('cat:team').x - 60)
+    // Two children still spread side by side.
+    expect(p('#1b').y).toBe(p('#2b').y)
+    expect(p('#1b').link).toBe('down')
   })
 
   it('indents nested items in the other layouts', () => {

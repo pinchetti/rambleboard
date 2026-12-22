@@ -48,7 +48,7 @@ export const TEMPLATES: Record<TemplateKey, Template> = {
   },
   hierarchy: {
     key: 'hierarchy', name: 'Hierarchy', shape: 'tree', categories: [],
-    hint: 'A tree read left to right: categories are the main branches; put each detail under the item it belongs to (add "text" under #N, move #N under #M), up to 5 levels.',
+    hint: 'A tree read top to bottom, like an org chart: categories are the main branches under the title; put each detail under the item it belongs to (add "text" under #N, move #N under #M), up to 5 levels.',
     says: ['hierarchy', 'tree', 'tree diagram', 'org chart', 'organisation chart', 'organization chart', 'family tree', 'breakdown', 'structure'],
   },
   timeline: {
@@ -77,6 +77,8 @@ export interface Pos {
   y: number
   /** 1 = the node's box starts at x and grows right; -1 = it ends at x. Categories are centred. */
   side: 1 | -1
+  /** How the line from the parent arrives (hierarchy): straight down, or off a rake beside a list. */
+  link?: 'down' | 'rake'
 }
 
 export interface LayoutCat {
@@ -169,55 +171,68 @@ export interface TreeNode {
   children: TreeNode[]
 }
 
-const TREE_GAP = 64
-const TREE_CAT_GAP = 20
+/** Height of one level of the tree, the gap between siblings, and a stacked list's indent and rows. */
+const LEVEL = 100
+const SIB = 28
+const RAKE_IN = 26
+const RAKE_ROW = 46
+/** A parent with this many children, none with children of their own, lists them under itself. */
+const STACK_AT = 4
 
 /**
- * A hierarchy read left to right: the title, then a column of categories, then one column per
- * level of items. Leaves take one row each; a parent sits level with the middle of its children.
- * Column x positions come from the widest node in the column before, so long items never overlap.
+ * A hierarchy read top to bottom, like an org chart: the title at the top, the categories in a
+ * row under it, and each level of items a row lower. A parent sits over the middle of its
+ * children. A parent with STACK_AT or more childless children lists them in a column under
+ * itself, joined by a rake, so a long team doesn't become one very wide row.
  */
 export function treeLayout(rootW: number, cats: { key: string; w: number; items: TreeNode[] }[]): Map<string, Pos> {
+  void rootW
   const out = new Map<string, Pos>()
   out.set('root', { x: 0, y: 0, side: 1 })
-  // Widest node at each item level (level 0 = first column of items).
-  const widths: number[] = []
-  const measure = (n: TreeNode, lvl: number) => {
-    widths[lvl] = Math.max(widths[lvl] ?? 0, n.w + TICK_ROOM)
-    n.children.forEach((c) => measure(c, lvl + 1))
+  type Node = { id: string; w: number; own: number; children: Node[]; item: boolean }
+  const stacks = (n: Node) => n.children.length >= STACK_AT && n.children.every((c) => !c.children.length)
+  const span = new Map<Node, number>()
+  const size = (n: Node): number => {
+    let w = n.own
+    if (stacks(n)) w = Math.max(w, RAKE_IN + Math.max(...n.children.map((c) => (size(c), c.own))))
+    else if (n.children.length) w = Math.max(w, n.children.reduce((t, c) => t + size(c), 0) + SIB * (n.children.length - 1))
+    span.set(n, w)
+    return w
   }
-  cats.forEach((c) => c.items.forEach((n) => measure(n, 0)))
-  const catW = Math.max(0, ...cats.map((c) => c.w))
-  const catX = rootW / 2 + TREE_GAP + catW / 2
-  const colX: number[] = [catX + catW / 2 + TREE_GAP]
-  for (let l = 1; l < widths.length; l++) colX[l] = colX[l - 1] + widths[l - 1] + TREE_GAP - TICK_ROOM / 2
-
-  let row = 0
-  const place = (n: TreeNode, lvl: number): number => {
-    let y: number
-    if (!n.children.length) y = row++ * ROW
-    else {
-      const ys = n.children.map((c) => place(c, lvl + 1))
-      y = (ys[0] + ys[ys.length - 1]) / 2
-    }
-    out.set(n.id, { x: colX[lvl], y, side: 1 })
-    return y
+  // Place a subtree in [left, left + span] with its node at height y; returns the node's middle.
+  const place = (n: Node, left: number, y: number): number => {
+    const w = span.get(n)!
+    let mid: number
+    if (stacks(n)) {
+      mid = left + n.own / 2
+      n.children.forEach((c, k) => out.set(c.id, { x: left + RAKE_IN, y: y + LEVEL * 0.7 + k * RAKE_ROW, side: 1, link: 'rake' }))
+    } else if (n.children.length) {
+      const total = n.children.reduce((t, c) => t + span.get(c)!, 0) + SIB * (n.children.length - 1)
+      let x = left + (w - total) / 2
+      const mids = n.children.map((c) => {
+        const m = place(c, x, y + LEVEL)
+        x += span.get(c)! + SIB
+        return m
+      })
+      mid = (mids[0] + mids[mids.length - 1]) / 2
+    } else mid = left + w / 2
+    if (n.item) out.set(n.id, { x: mid - n.w / 2, y, side: 1, link: out.get(n.id)?.link ?? 'down' })
+    else out.set(n.id, { x: mid, y, side: 1, link: 'down' })
+    return mid
   }
-  cats.forEach((c, i) => {
-    if (i > 0) row += TREE_CAT_GAP / ROW
-    let y: number
-    if (!c.items.length) y = row++ * ROW
-    else {
-      const ys = c.items.map((n) => place(n, 0))
-      y = (ys[0] + ys[ys.length - 1]) / 2
-    }
-    out.set(`cat:${c.key}`, { x: catX, y, side: 1 })
+  const toNode = (t: TreeNode): Node => ({ id: t.id, w: t.w, own: t.w + TICK_ROOM / 2, item: true, children: t.children.map(toNode) })
+  const tops: Node[] = cats.map((c) => ({ id: `cat:${c.key}`, w: c.w, own: c.w, item: false, children: c.items.map(toNode) }))
+  const total = tops.reduce((t, c) => t + size(c), 0) + SIB * Math.max(0, tops.length - 1)
+  let x = -total / 2
+  const mids = tops.map((c) => {
+    const m = place(c, x, LEVEL)
+    x += span.get(c)! + SIB
+    return m
   })
-  // Centre the whole tree on the title.
-  const ys = [...out].filter(([k]) => k !== 'root').map(([, p]) => p.y)
-  if (ys.length) {
-    const mid = (Math.min(...ys) + Math.max(...ys)) / 2
-    for (const [k, p] of out) if (k !== 'root') p.y -= mid
+  // Centre the headings' row under the title.
+  if (mids.length) {
+    const shift = -(mids[0] + mids[mids.length - 1]) / 2
+    for (const [k, p] of out) if (k !== 'root') p.x += shift
   }
   return out
 }

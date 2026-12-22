@@ -4,7 +4,7 @@ import { drawn, drawTask, svg, undrawn, writeTask, markLink } from './hand'
 import { mindmapLayout, type Pos } from './layout'
 import { TEMPLATES, columnsLayout, gridLayout, sequenceLayout, treeLayout, type LayoutCat, type TreeNode } from './templates'
 import { allInOrder, itemsInOrder, shownText } from './board'
-import { NOTE_COLOURS, connector, lineMode, postIt, roughEllipse, roughRect, seedOf, tickPath, traceDown } from './rough'
+import { HIGHLIGHTERS, NOTE_COLOURS, connector, connectorDown, headingMode, highlightRing, lineMode, postIt, rake, roughEllipse, roughRect, seedOf, speechBubble, tickPath, traceDown, underline } from './rough'
 import { iconHeading, iconize } from './iconWords'
 
 const GLIDE_MS = 400
@@ -31,6 +31,13 @@ interface NodeView {
   text: SVGTextElement
   /** A heading drawn as a post-it (slice 13): its paper and curled corner. */
   note?: { paper: SVGPathElement; curl: SVGPathElement }
+  /** A heading ringed in highlighter (Leather notebook). */
+  hl?: SVGPathElement
+  /** A heading drawn as a speech bubble (Rambleboard), and which way its tail points: to the title. */
+  bubble?: boolean
+  tail?: { x: 1 | -1; up: boolean }
+  /** How the line from the parent arrives in a hierarchy (top to bottom); unset: from the side. */
+  link?: 'down' | 'rake'
   tick?: SVGPathElement
   conn?: SVGPathElement
   parent: string | null
@@ -124,7 +131,16 @@ export class MindMapRenderer {
       n.text.setAttribute('y', '8')
       n.text.setAttribute('text-anchor', 'middle')
     } else if (n.kind === 'cat') {
-      n.shape.setAttribute('d', roughRect(-n.w / 2, -CAT_H / 2, n.w, CAT_H, seed))
+      const under = n.g.classList.contains('underline')
+      n.shape.setAttribute(
+        'd',
+        n.bubble
+          ? speechBubble(n.w, CAT_H, n.tail?.x ?? n.side, 0, 0, 14, n.tail?.up)
+          : under
+            ? underline(-n.w / 2 + CAT_PAD - 4, n.w / 2 - CAT_PAD + 4, 14, seed)
+            : roughRect(-n.w / 2, -CAT_H / 2, n.w, CAT_H, seed),
+      )
+      n.hl?.setAttribute('d', highlightRing(n.w, CAT_H, seedOf(n.key)))
       n.text.setAttribute('x', '0')
       n.text.setAttribute('y', '7')
       n.text.setAttribute('text-anchor', 'middle')
@@ -145,6 +161,17 @@ export class MindMapRenderer {
     }
   }
 
+  /** A node's middle, left edge and half height (hierarchy lines run between top and bottom edges). */
+  private midX(n: NodeView): number {
+    return n.kind === 'item' ? n.cur.x + (n.side * n.w) / 2 : n.cur.x
+  }
+  private leftX(n: NodeView): number {
+    return n.kind === 'item' ? (n.side === 1 ? n.cur.x : n.cur.x - n.w) : n.cur.x - n.w / 2
+  }
+  private halfH(n: NodeView): number {
+    return n.kind === 'root' ? ROOT_RY : n.kind === 'cat' ? CAT_H / 2 : ITEM_H / 2
+  }
+
   /** Where this node's incoming line ends, and where outgoing lines start. */
   private inPoint(n: NodeView): XY {
     if (n.kind === 'cat') return { x: n.cur.x - n.side * (n.w / 2), y: n.cur.y }
@@ -163,13 +190,19 @@ export class MindMapRenderer {
     const g = svg('g', { class: `node ${kind}`, 'data-key': key })
     const shape = svg('path', { class: 'shape', pathLength: '1' })
     const text = svg('text', { class: `label ${kind}` })
-    // Headings are post-it notes, except on a circuit board, where they are frames.
-    let note: NodeView['note']
-    if (kind === 'cat' && lineMode() !== 'circuit') {
+    // Headings as the style asks: post-its, a highlighter ring, a speech bubble or a plain box.
+    // A circuit board keeps its frames.
+    let note: NodeView['note'], hl: SVGPathElement | undefined
+    const look = kind === 'cat' && lineMode() !== 'circuit' ? headingMode() : 'plain'
+    if (look === 'postit') {
       note = { paper: svg('path', { class: 'postit' }), curl: svg('path', { class: 'curl' }) }
       g.classList.add('note')
       g.append(note.paper, note.curl)
-    }
+    } else if (look === 'highlight') {
+      hl = svg('path', { class: 'hl' })
+      g.append(hl)
+    } else if (look === 'bubble') g.classList.add('bubble')
+    else if (look === 'underline') g.classList.add('underline')
     g.append(shape, text)
     g.addEventListener('pointerdown', (e) => {
       e.stopPropagation()
@@ -182,7 +215,7 @@ export class MindMapRenderer {
       this.connLayer.append(conn)
     }
     const n: NodeView = {
-      key, kind, g, shape, text, note, conn, parent, label, ticked: false, w: 0, side: 1,
+      key, kind, g, shape, text, note, hl, bubble: look === 'bubble', conn, parent, label, ticked: false, w: 0, side: 1,
       cur: { x: 0, y: 0 }, from: { x: 0, y: 0 }, to: { x: 0, y: 0 }, t0: 0,
     }
     this.size(n, label)
@@ -318,6 +351,8 @@ export class MindMapRenderer {
       else if (n.label !== label) this.relabel(n, label, instant)
       const colour = NOTE_COLOURS[i % NOTE_COLOURS.length]
       if (n.note && n.note.paper.getAttribute('fill') !== colour) for (const el of [n.note.paper, n.note.curl]) el.setAttribute('fill', colour)
+      const ink = HIGHLIGHTERS[i % HIGHLIGHTERS.length]
+      if (n.hl && n.hl.getAttribute('stroke') !== ink) n.hl.setAttribute('stroke', ink)
       markLink(n.g, c.link)
     })
 
@@ -349,7 +384,7 @@ export class MindMapRenderer {
     for (const n of this.nodes.values()) {
       const p = pos.get(n.key)
       n.g.classList.toggle('unplaced', !p)
-      if (p) this.setTarget(n, p, now)
+      if (p) this.setTarget(n, p, now, pos.get('root'))
     }
     this.fitCamera()
   }
@@ -403,10 +438,14 @@ export class MindMapRenderer {
     return t.shape === 'grid' ? gridLayout(cats) : columnsLayout(cats)
   }
 
-  private setTarget(n: NodeView, p: Pos, now: number): void {
+  private setTarget(n: NodeView, p: Pos, now: number, title: Pos = { x: 0, y: 0, side: 1 }): void {
     const isNew = n.t0 === 0
-    if (n.side !== p.side) {
+    // A bubble's tail points back to the title.
+    const tail = n.bubble ? { x: (p.x < title.x ? -1 : 1) as 1 | -1, up: p.y > title.y + 4 } : undefined
+    n.link = p.link
+    if (n.side !== p.side || n.tail?.x !== tail?.x || n.tail?.up !== tail?.up) {
       n.side = p.side
+      n.tail = tail
       this.geometry(n)
     }
     if (isNew) {
@@ -477,6 +516,14 @@ export class MindMapRenderer {
       if (!n.conn || !n.parent) continue
       const p = this.nodes.get(n.parent)
       if (!p) continue
+      if (n.link === 'down') {
+        n.conn.setAttribute('d', connectorDown(this.midX(p), p.cur.y + this.halfH(p), this.midX(n), n.cur.y - this.halfH(n)))
+        continue
+      }
+      if (n.link === 'rake') {
+        n.conn.setAttribute('d', rake(this.leftX(p) + 8, p.cur.y + this.halfH(p), n.cur.x, n.cur.y))
+        continue
+      }
       const side = n.kind === 'cat' ? n.side : p.side
       const a = this.outPoint(p, side)
       const b = this.inPoint(n)

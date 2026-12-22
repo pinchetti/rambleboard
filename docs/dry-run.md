@@ -48,7 +48,9 @@ cd app && npm run dev                          # the board, http://127.0.0.1:518
 - [ ] Decide for the session: in the room, someone saying "yes" never accepts a chip (only "Board, yes" does). If chips would distract the group, untick *More → Partner suggests on pauses*. Pick the **Board** mode for each part: *Scribe* for intake (fast, records only), *Partner* when you want analysis. Try "Board, scribe mode" and "Board, partner mode" out loud.
 
 **Looks (slice 13)**
-- [ ] Make a SWOT: the four headings are four post-it notes in different colours. Try each style in the Style menu; the page behind the board has a faint pattern, and labels are as easy to read as before. If a deck was saved with Cyberpunk before slice 13, pick Cyberpunk again from the menu to get the new look.
+- [ ] Make a SWOT and try each style in the Style menu. Rambleboard: headings in speech bubbles whose tails point at the title, faint "Ramble" / "Blah blah" bubbles behind. Offload Clinic: post-it headings on a corkboard. Leather notebook: headings ringed in highlighter. Chalkboard: bold headings underlined in chalk, items with no boxes. Clean: plain boxes on one plain colour. Labels are as easy to read as before. If a deck was saved with a style before today, pick the style again from the menu to get its new look.
+- [ ] Make a Hierarchy (type `add "COO" under #1`): it reads top to bottom like an org chart.
+- [ ] Start from the **Rambleboard** desktop shortcut: the board opens in the browser and the tab shows the R speech bubble.
 - [ ] Cyberpunk: blocky letters, straight lines with right-angle turns, a dark skyline. Check it reads on the Zoom share; if not, use Offload Clinic for the session.
 - [ ] After some rambling, click **Icons** (or say "Board, icons on"): words with an emoji become it. Click again (or "Board, words") for words. `Z` is not affected.
 

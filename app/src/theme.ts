@@ -54,15 +54,21 @@ export interface Look {
   crisp?: boolean
   /** The background pattern (slice 13). Unset: blobs, or nothing on a ruled page. */
   pattern?: Pattern
+  /** How headings are drawn: post-it notes, a highlighter ring, speech bubbles or an underline. Unset: plain boxes. */
+  heading?: Heading
+  /** Items without an outline round them (Chalkboard). */
+  boxless?: boolean
 }
 
-export type Pattern = 'blobs' | 'facets' | 'chalk' | 'skyline' | 'none'
-const PATTERNS: Pattern[] = ['blobs', 'facets', 'chalk', 'skyline', 'none']
+export type Pattern = 'blobs' | 'bubbles' | 'cork' | 'facets' | 'chalk' | 'skyline' | 'none'
+const PATTERNS: Pattern[] = ['blobs', 'bubbles', 'cork', 'facets', 'chalk', 'skyline', 'none']
+export type Heading = 'postit' | 'highlight' | 'bubble' | 'underline'
+const HEADINGS: Heading[] = ['postit', 'highlight', 'bubble', 'underline']
 
-const LOOKS = ['glow', 'sketch', 'bold', 'ruled', 'leather', 'circuit', 'crisp'] as const
+const LOOKS = ['glow', 'sketch', 'bold', 'ruled', 'leather', 'circuit', 'crisp', 'boxless'] as const
 
 import { PIXEL_FAMILY, PIXEL_FONT } from './pixelFont'
-import { rng } from './rough'
+import { rng, speechBubble } from './rough'
 
 const PIXEL = `'${PIXEL_FAMILY}', 'Consolas', 'Lucida Console', monospace`
 const HAND = "'Segoe Print', 'Bradley Hand', 'Caveat', 'Comic Sans MS', cursive"
@@ -72,6 +78,7 @@ export const DEFAULT_THEME: Theme = {
   name: 'Rambleboard',
   colors: { paper: '#f5f0e6', card: '#fffdf8', ink: '#1f2a2e', muted: '#6b7370', heading: '#23805a', accent: '#e2725b', tick: '#2e9e5b', fresh: '#ffe9a8' },
   fonts: { labels: HAND, headings: HAND, ui: UI },
+  look: { heading: 'bubble', pattern: 'bubbles' },
 }
 
 export const BUILT_IN: Theme[] = [
@@ -80,13 +87,13 @@ export const BUILT_IN: Theme[] = [
     name: 'Clean',
     colors: { paper: '#f4f6f8', card: '#ffffff', ink: '#17212b', muted: '#5f6b76', heading: '#1d4e89', accent: '#e0a100', tick: '#2a8f5c', fresh: '#fff2c2' },
     fonts: { labels: UI, headings: "'Segoe UI Semibold', 'Segoe UI', system-ui, sans-serif", ui: UI },
-    look: { crisp: true, pattern: 'facets' },
+    look: { crisp: true, pattern: 'none' },
   },
   {
     name: 'Chalkboard',
     colors: { paper: '#22342c', card: '#2b4137', ink: '#f2efe2', muted: '#b9c4bb', heading: '#ffd479', accent: '#ff9f80', tick: '#9be3a8', fresh: '#4a6152' },
     fonts: { labels: HAND, headings: HAND, ui: UI },
-    look: { pattern: 'chalk' },
+    look: { pattern: 'chalk', heading: 'underline', boxless: true },
   },
   {
     name: 'Cyberpunk',
@@ -103,7 +110,7 @@ export const BUILT_IN: Theme[] = [
       headings: "'Ink Free', 'Segoe Print', 'Bradley Hand', 'Comic Sans MS', cursive",
       ui: UI,
     },
-    look: { sketch: true, bold: true, ruled: true, leather: true },
+    look: { sketch: true, bold: true, ruled: true, leather: true, heading: 'highlight' },
   },
 ]
 
@@ -143,6 +150,7 @@ export function validTheme(raw: unknown): Theme | null {
   const look: Look = {}
   for (const k of LOOKS) if (raw2[k] === true) look[k] = true
   if (PATTERNS.includes(raw2.pattern as Pattern)) look.pattern = raw2.pattern as Pattern
+  if (HEADINGS.includes(raw2.heading as Heading)) look.heading = raw2.heading as Heading
   return { name, colors, fonts, ...(fontFiles.length ? { fontFiles } : {}), ...(voice ? { voice } : {}), ...(Object.keys(look).length ? { look } : {}) }
 }
 
@@ -165,6 +173,7 @@ function lookCss(l: Look | undefined): string {
       `.tick{${glow('var(--tick)')}}` +
       `.label.item{filter:drop-shadow(0 0 2px var(--accent))}`
   }
+  if (l.boxless) css += `.node.item:not(.selected) .shape{stroke:transparent}`
   if (l.bold) css += `.label,.label.item{font-weight:700}#list li{font-weight:700}`
   if (l.ruled)
     css +=
@@ -193,9 +202,9 @@ function lookCss(l: Look | undefined): string {
 const hex2 = (n: number) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0')
 const chans = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
 /** Paper moved towards the ink by k, at most 10 a channel, so labels keep their contrast. */
-function shade(paper: string, ink: string, k: number): string {
+function shade(paper: string, ink: string, k: number, scale = 1): string {
   const p = chans(paper), q = chans(ink)
-  return '#' + p.map((v, i) => hex2(v + Math.max(-10, Math.min(10, (q[i] - v) * k)))).join('')
+  return '#' + p.map((v, i) => hex2(v + Math.max(-10, Math.min(10, (q[i] - v) * k)) * scale)).join('')
 }
 /** Paper darkened by up to `by` a channel (the skyline is darker than the sky). */
 const darker = (paper: string, by: number) => '#' + chans(paper).map((v) => hex2(v - by)).join('')
@@ -282,6 +291,51 @@ function skylineSvg(t: Theme): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><filter id="g"><feGaussianBlur stdDeviation="0.8"/></filter><g filter="url(#g)">${out}</g></svg>`
 }
 
+/** Rough width of a word in the bubbles' comic font, as a share of the font size. */
+const COMIC_W = 0.56
+const COMIC = 'Comic Sans MS, Segoe Print, Chalkboard SE, cursive'
+
+/**
+ * Rambleboard's page: comic speech bubbles of various sizes, overlapping, saying "Ramble",
+ * "Blah blah" or "Blah blah blah" (three Blahs stacked, so nearly square). Two shades of the
+ * paper: bubbles in one, outline and words in the other.
+ */
+function bubblesSvg(a: string, b: string): string {
+  const r = rng(31), W = 720, H = 720
+  let inner = ''
+  for (let i = 0; i < 16; i++) {
+    const kind = i % 3, size = 13 + r() * 20, side: 1 | -1 = r() < 0.5 ? 1 : -1
+    const cx = r() * W, cy = r() * H
+    const lines = kind === 0 ? ['Ramble'] : kind === 1 ? ['Blah blah'] : ['Blah', 'Blah', 'Blah']
+    const longest = Math.max(...lines.map((l) => l.length))
+    const w = longest * size * COMIC_W + size * 1.6
+    const h = lines.length * size * 1.15 + size * 0.9
+    inner += `<path class="bubble" fill="${a}" stroke="${b}" stroke-width="2" d="${speechBubble(w, h, side, cx, cy, size * 0.8)}"/>`
+    const top = cy - (lines.length * size * 1.15) / 2 + size * 0.85
+    const text =
+      lines.length === 1
+        ? lines[0]
+        : lines.map((l, k) => `<tspan x="${n1(cx)}" y="${n1(top + k * size * 1.15)}">${l}</tspan>`).join('')
+    inner += `<text fill="${b}" font-family="${COMIC}" font-weight="700" font-size="${n1(size)}" text-anchor="middle" x="${n1(cx)}" y="${n1(top)}">${text}</text>`
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">${wrapped(inner, W, H)}</svg>`
+}
+
+/** Cork's own colours: the base and its grains. Not the paper: a corkboard is brown. */
+const CORK = { base: '#c49a6c', dark: ['#a87d50', '#94693f', '#b58a5c'], light: ['#d8b487', '#e0c097'] }
+
+/** A corkboard (the Offload Clinic): grains of darker and lighter cork, the same every time. */
+function corkSvg(): string {
+  const r = rng(41), W = 360, H = 360
+  let inner = ''
+  for (let i = 0; i < 420; i++) {
+    const light = r() < 0.35, pal = light ? CORK.light : CORK.dark
+    const rx = 0.8 + r() * (light ? 2.2 : 3.2)
+    inner += `<ellipse fill="${pal[Math.floor(r() * pal.length)]}" opacity="${(0.45 + r() * 0.5).toFixed(2)}" cx="${n1(r() * W)}" cy="${n1(r() * H)}" rx="${n1(rx)}" ry="${n1(rx * (0.5 + r() * 0.5))}"/>`
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}">${wrapped(inner, W, H)}</svg>`
+}
+
 const dataUri = (svg: string) => `url("data:image/svg+xml,${encodeURIComponent(svg)}")`
 
 /**
@@ -292,10 +346,19 @@ export function backdropCss(t: Theme): string {
   const l = t.look ?? {}
   const p: Pattern = l.pattern ?? (l.ruled || l.leather ? 'none' : 'blobs')
   if (p === 'none') return ''
-  const a = shade(t.colors.paper, t.colors.ink, 0.03), b = shade(t.colors.paper, t.colors.ink, 0.06)
+  // Rambleboard's bubbles are busier than blobs, so they sit half as far from the paper.
+  const k = p === 'bubbles' ? 0.5 : 1
+  const a = shade(t.colors.paper, t.colors.ink, 0.03, k), b = shade(t.colors.paper, t.colors.ink, 0.06, k)
+  if (p === 'cork')
+    return (
+      `main,.frame{background-color:${CORK.base};background-image:${dataUri(corkSvg())}}` +
+      // On cork, items and the title are pale cards pinned up, so they read.
+      `.node.item:not(.fresh) .shape{fill:color-mix(in srgb,var(--card) 90%,transparent)}` +
+      `.node.root .shape,.node.cat:not(.note) .shape{fill:color-mix(in srgb,var(--card) 92%,transparent)}`
+    )
   if (p === 'skyline')
     return `main,.frame{background-image:${dataUri(skylineSvg(t))};background-repeat:repeat-x;background-position:left bottom;background-size:auto min(70%,520px)}`
-  const svg = p === 'facets' ? facetsSvg(a, b) : p === 'chalk' ? chalkSvg(a, b) : blobsSvg(a, b)
+  const svg = p === 'facets' ? facetsSvg(a, b) : p === 'chalk' ? chalkSvg(a, b) : p === 'bubbles' ? bubblesSvg(a, b) : blobsSvg(a, b)
   return `main,.frame{background-image:${dataUri(svg)}}`
 }
 
