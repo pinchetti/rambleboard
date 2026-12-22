@@ -54,16 +54,18 @@ export interface Look {
   crisp?: boolean
   /** The background pattern (slice 13). Unset: blobs, or nothing on a ruled page. */
   pattern?: Pattern
-  /** How headings are drawn: post-it notes, a highlighter ring or speech bubbles. Unset: plain boxes. */
+  /** How headings are drawn: post-it notes, a highlighter ring, speech bubbles or an underline. Unset: plain boxes. */
   heading?: Heading
+  /** Items without an outline round them (Chalkboard). */
+  boxless?: boolean
 }
 
 export type Pattern = 'blobs' | 'bubbles' | 'cork' | 'facets' | 'chalk' | 'skyline' | 'none'
 const PATTERNS: Pattern[] = ['blobs', 'bubbles', 'cork', 'facets', 'chalk', 'skyline', 'none']
-export type Heading = 'postit' | 'highlight' | 'bubble'
-const HEADINGS: Heading[] = ['postit', 'highlight', 'bubble']
+export type Heading = 'postit' | 'highlight' | 'bubble' | 'underline'
+const HEADINGS: Heading[] = ['postit', 'highlight', 'bubble', 'underline']
 
-const LOOKS = ['glow', 'sketch', 'bold', 'ruled', 'leather', 'circuit', 'crisp'] as const
+const LOOKS = ['glow', 'sketch', 'bold', 'ruled', 'leather', 'circuit', 'crisp', 'boxless'] as const
 
 import { PIXEL_FAMILY, PIXEL_FONT } from './pixelFont'
 import { rng, speechBubble } from './rough'
@@ -91,7 +93,7 @@ export const BUILT_IN: Theme[] = [
     name: 'Chalkboard',
     colors: { paper: '#22342c', card: '#2b4137', ink: '#f2efe2', muted: '#b9c4bb', heading: '#ffd479', accent: '#ff9f80', tick: '#9be3a8', fresh: '#4a6152' },
     fonts: { labels: HAND, headings: HAND, ui: UI },
-    look: { pattern: 'chalk' },
+    look: { pattern: 'chalk', heading: 'underline', boxless: true },
   },
   {
     name: 'Cyberpunk',
@@ -171,6 +173,7 @@ function lookCss(l: Look | undefined): string {
       `.tick{${glow('var(--tick)')}}` +
       `.label.item{filter:drop-shadow(0 0 2px var(--accent))}`
   }
+  if (l.boxless) css += `.node.item:not(.selected) .shape{stroke:transparent}`
   if (l.bold) css += `.label,.label.item{font-weight:700}#list li{font-weight:700}`
   if (l.ruled)
     css +=

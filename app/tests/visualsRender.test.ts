@@ -96,6 +96,18 @@ describe('post-it headings on the map (REQ-001..REQ-003)', () => {
     }
   })
 
+  it('underlines headings in Chalkboard instead of boxing them (REQ-023)', () => {
+    setHeadings('underline')
+    const { root } = draw(swot())
+    for (const g of root.querySelectorAll('.node.cat')) {
+      expect(g.classList.contains('underline')).toBe(true)
+      const d = g.querySelector('.shape')!.getAttribute('d')!
+      expect(d, 'an open line, not a closed box').not.toMatch(/Z\s*$/)
+      const ys = [...d.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)].map((m) => +m[2])
+      expect(Math.min(...ys), 'under the word').toBeGreaterThan(7)
+    }
+  })
+
   it('defines the via pad the circuit look puts on connectors', () => {
     const { root } = draw(swot())
     expect(root.querySelector('marker#rb-via')).not.toBeNull()

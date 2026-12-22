@@ -66,6 +66,7 @@ main { position: relative; min-height: 0; }
 /* Headings ringed in highlighter (Leather notebook) and in speech bubbles (Rambleboard). */
 .node.cat .hl { fill: none; stroke-width: 11; stroke-linecap: round; stroke-linejoin: round; opacity: 0.5; mix-blend-mode: multiply; }
 .node.cat.bubble .shape { fill: var(--card); }
+.node.cat.underline .shape { fill: none; stroke-width: 3; }
 .node.selected .shape { stroke: var(--accent); stroke-width: 3; }
 .node.leaving, .conn.leaving { opacity: 0 !important; transition: opacity 0.3s; }
 

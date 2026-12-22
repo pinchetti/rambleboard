@@ -80,12 +80,14 @@ The host at the clinic (Anouk) and the group watching the shared screen on Zoom.
 | REQ-018 | optional    | Where the style asks for highlighted headings (`look.heading: 'highlight'`, Leather notebook), each heading shall be ringed by a translucent highlighter stroke (at least 8 px wide, at most 60% opacity) round its box, in a highlighter colour from a set of at least four, in heading order. |
 | REQ-019 | optional    | Where the style asks for bubble headings (`look.heading: 'bubble'`, Rambleboard), each heading shall be drawn as a comic speech bubble: a rounded rectangle with a curved tail pointing towards the title. Rambleboard's background shall be overlapping comic speech bubbles of various sizes in the two pattern shades, saying "Ramble", "Blah blah" or "Blah blah blah" (the last nearly square, its three words stacked). |
 | REQ-020 | optional    | Where the style asks for `pattern: 'cork'`, the background shall be a corkboard: a cork-brown base with darker and lighter grains, the same every time, and items shall have a pale card fill so they read on it. |
+| REQ-023 | optional    | Where the style asks for underlined headings (`look.heading: 'underline'`, Chalkboard), each heading shall be its bold word with a chalk line under it the width of the word: no box. |
+| REQ-024 | optional    | Where the style asks for boxless items (`look.boxless`, Chalkboard), items shall have no outline round them, except while selected. |
 | REQ-021 | ubiquitous  | The app's favicon shall be a speech bubble with the letter R in it. |
 | REQ-022 | event       | When Anouk opens the Rambleboard shortcut on the desktop (icon: the R speech bubble), the service and the app shall start if they are not already running, and the board shall open in the browser. |
 
 ## 6. Contract
 
-- `Look.heading?: 'postit' | 'highlight' | 'bubble'` (unset: plain boxes) and `pattern` adds
+- `Look.heading?: 'postit' | 'highlight' | 'bubble' | 'underline'` (unset: plain boxes), `Look.boxless?: true` and `pattern` adds
   `'bubbles'` and `'cork'`; `rough.ts` keeps the heading mode with `setHeadings` / `headingsFor(look)`.
 - `scripts/start-rambleboard.ps1` starts what is not running and opens the board;
   `scripts/install-shortcut.ps1` puts the shortcut on the desktop with `app/public/rambleboard.ico`.

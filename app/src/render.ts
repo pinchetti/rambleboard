@@ -4,7 +4,7 @@ import { drawn, drawTask, svg, undrawn, writeTask, markLink } from './hand'
 import { mindmapLayout, type Pos } from './layout'
 import { TEMPLATES, columnsLayout, gridLayout, sequenceLayout, treeLayout, type LayoutCat, type TreeNode } from './templates'
 import { allInOrder, itemsInOrder, shownText } from './board'
-import { HIGHLIGHTERS, NOTE_COLOURS, connector, headingMode, highlightRing, lineMode, postIt, roughEllipse, roughRect, seedOf, speechBubble, tickPath, traceDown } from './rough'
+import { HIGHLIGHTERS, NOTE_COLOURS, connector, headingMode, highlightRing, lineMode, postIt, roughEllipse, roughRect, seedOf, speechBubble, tickPath, traceDown, underline } from './rough'
 import { iconHeading, iconize } from './iconWords'
 
 const GLIDE_MS = 400
@@ -129,7 +129,15 @@ export class MindMapRenderer {
       n.text.setAttribute('y', '8')
       n.text.setAttribute('text-anchor', 'middle')
     } else if (n.kind === 'cat') {
-      n.shape.setAttribute('d', n.bubble ? speechBubble(n.w, CAT_H, n.tail?.x ?? n.side, 0, 0, 14, n.tail?.up) : roughRect(-n.w / 2, -CAT_H / 2, n.w, CAT_H, seed))
+      const under = n.g.classList.contains('underline')
+      n.shape.setAttribute(
+        'd',
+        n.bubble
+          ? speechBubble(n.w, CAT_H, n.tail?.x ?? n.side, 0, 0, 14, n.tail?.up)
+          : under
+            ? underline(-n.w / 2 + CAT_PAD - 4, n.w / 2 - CAT_PAD + 4, 14, seed)
+            : roughRect(-n.w / 2, -CAT_H / 2, n.w, CAT_H, seed),
+      )
       n.hl?.setAttribute('d', highlightRing(n.w, CAT_H, seedOf(n.key)))
       n.text.setAttribute('x', '0')
       n.text.setAttribute('y', '7')
@@ -181,6 +189,7 @@ export class MindMapRenderer {
       hl = svg('path', { class: 'hl' })
       g.append(hl)
     } else if (look === 'bubble') g.classList.add('bubble')
+    else if (look === 'underline') g.classList.add('underline')
     g.append(shape, text)
     g.addEventListener('pointerdown', (e) => {
       e.stopPropagation()

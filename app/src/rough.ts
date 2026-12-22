@@ -44,7 +44,7 @@ export const linesFor = (look: { sketch?: boolean; circuit?: boolean; crisp?: bo
  * Offload Clinic), a highlighter ring (Leather notebook) or comic speech bubbles (Rambleboard).
  * A circuit board keeps its frames whatever the style asks.
  */
-export type HeadingMode = 'plain' | 'postit' | 'highlight' | 'bubble'
+export type HeadingMode = 'plain' | 'postit' | 'highlight' | 'bubble' | 'underline'
 let headings: HeadingMode = 'plain'
 export function setHeadings(m: HeadingMode): void {
   headings = m
@@ -222,6 +222,12 @@ export function speechBubble(w: number, h: number, side: 1 | -1, cx = 0, cy = 0,
     ` L ${f(fr as number)} ${Y(b1)} Q ${f(c1[0])} ${Y(c1[1])} ${f(tip[0])} ${Y(tip[1])} Q ${f(c2[0])} ${Y(c2[1])} ${f(fl as number)} ${Y(b1)}` +
     ` L ${f(x0 + R)} ${Y(b1)} A ${f(R)} ${f(R)} 0 0 ${sw} ${f(x0)} ${Y(b1 - R)} L ${f(x0)} ${Y(b0 + R)} A ${f(R)} ${f(R)} 0 0 ${sw} ${f(x0 + R)} ${Y(b0)} Z`
   )
+}
+
+/** A chalk underline from x0 to x1 at height y: a line that dips and rises a little. */
+export function underline(x0: number, x1: number, y: number, seed: number): string {
+  const r = rng(seed)
+  return `M ${f(x0)} ${f(y + (r() - 0.5) * 2)} Q ${f((x0 + x1) / 2)} ${f(y + 1.5 + r() * 1.5)} ${f(x1)} ${f(y - 0.5 - r() * 1.5)}`
 }
 
 /** A hand-drawn tick centred on (x, y). */

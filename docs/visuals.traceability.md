@@ -24,3 +24,5 @@
 | REQ-020 | Cork background, pale cards on it | unit + browser | app/tests/visuals.test.ts | the cork is cork-brown with grain… | green |
 | REQ-021 | Favicon: speech bubble with R | unit + browser | app/tests/visuals.test.ts | the page's favicon is a speech bubble with an R | green |
 | REQ-022 | Desktop shortcut starts what's needed, opens the board | unit + manual | app/tests/visuals.test.ts | the launcher starts only what is not running, then opens the board | green |
+| REQ-023 | Chalkboard: bold underlined headings, no box | unit + jsdom + browser | app/tests/visuals.test.ts, app/tests/visualsRender.test.ts | Chalkboard asks for both…; underlines headings in Chalkboard instead of boxing them | green |
+| REQ-024 | Chalkboard: items without boxes, except selected | unit + browser | app/tests/visuals.test.ts | hides item outlines, but not while an item is selected | green |

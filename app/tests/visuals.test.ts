@@ -246,7 +246,8 @@ describe('each style draws its headings its own way (REQ-001, REQ-017..REQ-019)'
     expect(headingsFor({ heading: 'postit' })).toBe('postit')
     expect(headingsFor(byName('Leather notebook').look)).toBe('highlight')
     expect(headingsFor(DEFAULT_THEME.look)).toBe('bubble')
-    for (const n of ['Clean', 'Chalkboard', 'Cyberpunk']) expect(headingsFor(byName(n).look), n).toBe('plain')
+    for (const n of ['Clean', 'Cyberpunk']) expect(headingsFor(byName(n).look), n).toBe('plain')
+    expect(headingsFor(byName('Chalkboard').look)).toBe('underline')
     expect(headingsFor(undefined), 'an imported style without a heading look').toBe('plain')
     expect(headingsFor({ heading: 'bubble', circuit: true }), 'a circuit board keeps its frames').toBe('plain')
   })
@@ -327,5 +328,18 @@ describe('the R speech bubble and the desktop launcher (REQ-021, REQ-022)', () =
     const install = read('../../scripts/install-shortcut.ps1')
     expect(install).toMatch(/start-rambleboard\.ps1/)
     expect(install).toMatch(/rambleboard\.ico/)
+  })
+})
+
+describe('Chalkboard: underlined headings, items without boxes (REQ-023, REQ-024)', () => {
+  it('Chalkboard asks for both, and a style file can too', () => {
+    expect(byName('Chalkboard').look).toMatchObject({ heading: 'underline', boxless: true })
+    expect(validTheme({ name: 'X', look: { heading: 'underline', boxless: true } })!.look).toEqual({ heading: 'underline', boxless: true })
+  })
+
+  it('hides item outlines, but not while an item is selected', () => {
+    const css = themeVars(byName('Chalkboard'))
+    expect(css).toContain('.node.item:not(.selected) .shape{stroke:transparent}')
+    expect(themeVars(byName('Clean'))).not.toContain('.node.item:not(.selected) .shape{stroke:transparent}')
   })
 })
