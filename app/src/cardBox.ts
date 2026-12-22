@@ -1,5 +1,7 @@
 /** The box behind "Card…" (slice 15): say what a card should show, try an example, or take a ready-made one. */
 
+import { dressButton } from './controls'
+
 const EXAMPLES = [
   'an animation of a context window filling up until the oldest messages fall out',
   'a before and after of a messy inbox being sorted',
@@ -27,6 +29,8 @@ export class CardBox {
 <h3>For example</h3><ul class="examples"></ul>
 <div class="ready"><h3>Ready-made (instant)</h3><ul></ul></div>
 <p>By voice: “Board, create a card showing…” or “Board, animate…”</p></form>`
+    dressButton(box.querySelector<HTMLElement>('.go')!, 'card')
+    dressButton(box.querySelector<HTMLElement>('.no')!, 'no')
     this.field = box.querySelector('textarea')!
     this.ready = box.querySelector('.ready')!
     box.querySelector<HTMLElement>('.go')!.onclick = () => this.go()
@@ -52,6 +56,7 @@ export class CardBox {
     const li = document.createElement('li')
     const b = document.createElement('button')
     b.type = 'button'
+    b.className = 'pick'
     b.textContent = text
     b.onclick = run
     li.append(b)

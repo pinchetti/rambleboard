@@ -27,4 +27,4 @@ Tests: `app/tests/arrange.test.ts` (A), `app/tests/arrangeRender.test.ts` (R). "
 | REQ-054 | V "every colour", "a numbered repeat"; browser | green |
 | REQ-055 | V "an animation mentioned" | green |
 | REQ-056 | V "cannot stretch a card", server `test_card_cut_off`; browser | green |
-| DoD: Anouk has tried it | | not-run |
+| DoD: Anouk has tried it | Anouk, 23 Dec 2026 | green |

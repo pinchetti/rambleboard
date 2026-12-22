@@ -104,4 +104,4 @@ only and never parsed from text: `pin`, `tidy`, `order`, `catorder`.
 - [x] Every REQ covered in `arrange.traceability.md`, all tests green, type check and build clean.
 - [x] Checked in the browser: a card made and delivered to a slide that was left; edges dragged;
       items and headings dragged on the map and in the list.
-- [ ] Anouk has tried it.
+- [x] Anouk has tried it (23 Dec 2026: cards, animations and dragging work).

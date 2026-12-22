@@ -27,6 +27,7 @@ import type { Instant } from './commands'
 import type { Actor, Board, Op } from './types'
 import { DEFAULT_THEME, backdropCss, fontFaces, forCards, themedSvg, themeVars, type Theme } from './theme'
 import { Chips } from './chips'
+import { controlsOf, dress, dressButton } from './controls'
 import { PartnerStream } from './partner'
 import { deckText } from './deckText'
 import { SYNTH_MARK } from './board'
@@ -48,7 +49,13 @@ const styleCss = (): string => (deck.theme ? themeVars(deck.theme) + fontFaces(d
 const themeEl = document.createElement('style')
 themeEl.id = 'rb-theme'
 document.head.append(themeEl)
-themeEl.textContent = styleCss()
+/** Put the style on the page: its CSS and its set of buttons (slice 16). */
+function wearStyle(): void {
+  themeEl.textContent = styleCss()
+  document.body.dataset.controls = controlsOf(theme())
+}
+dress(document.body)
+wearStyle()
 setLines(linesFor(theme().look))
 setHeadings(headingsFor(theme().look))
 const mapSvg = $<HTMLElement>('board') as unknown as SVGSVGElement
@@ -257,9 +264,11 @@ function paintChips(): void {
               const got = chips.choose(c.id, o)
               if (got) brain.choose(got.text, got.option)
             }
+            dressButton(b)
             return b
           }),
         )
+      else dressButton(ok, 'yes')
       el.querySelector<HTMLButtonElement>('.x')!.onclick = () => chips.dismiss(c.id)
       return el
     }),
@@ -623,7 +632,7 @@ async function setStyle(t: Theme): Promise<void> {
   session.setTheme(deckTheme(t))
   setLines(linesFor(t.look))
   setHeadings(headingsFor(t.look))
-  themeEl.textContent = styleCss()
+  wearStyle()
   paintStyleSel()
   await fontsOf(t)
   redraw()

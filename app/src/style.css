@@ -30,11 +30,6 @@ body {
 }
 .brand { font-family: var(--hand); font-size: 18px; margin-right: 6px; }
 .group { display: flex; gap: 4px; }
-.bar button, #input button {
-  font: inherit; padding: 4px 10px; border-radius: 6px; border: 1px solid #00000026;
-  background: #fff; cursor: pointer;
-}
-.bar button.on { background: var(--cat); color: #fff; border-color: var(--cat); }
 .opt { display: flex; gap: 6px; align-items: center; color: var(--muted); }
 
 main { position: relative; min-height: 0; }
@@ -109,13 +104,9 @@ main { position: relative; min-height: 0; }
 #perf { position: fixed; right: 14px; bottom: 110px; font: 11px ui-monospace, monospace; color: var(--muted); text-align: right; white-space: pre; }
 
 /* ── toolbar extras ─────────────────────────────────────────────── */
-.bar select { font: inherit; padding: 3px 6px; border-radius: 6px; border: 1px solid #00000026; background: #fff; }
 .meter { width: 60px; height: 8px; border-radius: 4px; background: #00000012; overflow: hidden; display: inline-block; }
 .meter span { display: block; height: 100%; width: 0; background: var(--tick); transition: width 0.08s linear; }
-body.listening .listen select { border-color: var(--tick); box-shadow: 0 0 0 2px #2e9e5b33; }
-body.talking .listen select { background: var(--accent); color: #fff; }
 .more { position: relative; margin-left: auto; }
-.more summary { cursor: pointer; color: var(--muted); list-style: none; padding: 4px 10px; border: 1px solid #00000026; border-radius: 6px; background: #fff; }
 .more-panel { position: absolute; right: 0; top: 34px; z-index: 20; background: #fff; border: 1px solid #00000026; border-radius: 10px; padding: 10px; display: grid; gap: 8px; min-width: 260px; box-shadow: 0 8px 24px #0002; }
 
 /* ── canvas view ────────────────────────────────────────────────── */
@@ -141,9 +132,9 @@ body.talking .listen select { background: var(--accent); color: #fff; }
 .card { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: auto; display: grid; grid-template: 30px 1fr / minmax(0, 1fr); background: #fff; border: 2.5px solid var(--ink); border-radius: 14px; box-shadow: 0 6px 18px #0002; overflow: hidden; animation: fadein 0.4s ease-out; }
 @keyframes fadein { from { opacity: 0; } }
 .card.dragging { opacity: 0.85; }
-.card-bar { display: flex; align-items: center; gap: 8px; padding: 0 6px 0 12px; background: var(--cat); color: #fff; font: 14px var(--hand); cursor: grab; }
+.card-bar { display: flex; align-items: center; gap: 8px; padding: 0 6px 0 12px; background: var(--cat); color: var(--paper); font: 14px var(--hand); cursor: grab; }
 .card-bar span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.card-bar button { background: none; border: none; color: #fff; font-size: 20px; cursor: pointer; line-height: 1; }
+.card-bar button { background: none; border: none; color: inherit; font-size: 20px; cursor: pointer; line-height: 1; }
 .card-body { position: relative; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; }
 .card-body iframe { width: 100%; height: 100%; border: 0; display: block; }
 .card-msg { font: 18px var(--hand); color: var(--muted); margin: 0; padding: 12px; text-align: center; }
@@ -171,15 +162,12 @@ body.talking .listen select { background: var(--accent); color: #fff; }
 #card-box { width: min(560px, 92vw); border: 2px solid var(--ink); border-radius: 14px; padding: 18px 20px; background: #fffdf8; color: #1f2a2e; font: 15px var(--ui); }
 #card-box::backdrop { background: #0004; }
 #card-box h2 { margin: 0 0 10px; font: 22px var(--head); }
-#card-box h3 { margin: 16px 0 6px; font-size: 13px; color: #5c6a6e; }
+#card-box h3 { margin: 16px 0 6px; font-size: 13px; }
 #card-box textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 8px 10px; border: 1px solid #0004; border-radius: 8px; resize: vertical; background: #fff; color: inherit; }
 #card-box .row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
-#card-box .row span, #card-box p { font-size: 12px; color: #5c6a6e; }
+#card-box .row > span, #card-box p { font-size: 12px; }
 #card-box p { margin: 16px 0 0; }
 #card-box ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-#card-box button { font: inherit; padding: 6px 12px; border: 1px solid #0003; border-radius: 8px; background: #fff; color: inherit; cursor: pointer; text-align: left; }
-#card-box button:hover { border-color: var(--accent); }
-#card-box .go { background: #1f5c45; border-color: #1f5c45; color: #fff; }
 
 /* ── dragging on the map and in the list (slice 15) ─────────────── */
 #board { touch-action: none; }
@@ -201,8 +189,7 @@ body.talking .listen select { background: var(--accent); color: #fff; }
 #chips { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; max-width: min(900px, 90vw); z-index: 5; }
 #chips .chip { display: flex; align-items: center; gap: 6px; background: var(--card); color: var(--ink); border: 1.5px solid var(--accent); border-radius: 999px; padding: 4px 6px 4px 12px; font-size: 14px; box-shadow: 0 2px 8px #0002; animation: appear 0.3s ease-out; }
 #chips .chip .mark { color: var(--accent); }
-#chips .chip button { border: 0; background: transparent; cursor: pointer; font-size: 14px; padding: 2px 6px; border-radius: 999px; color: var(--ink); }
-#chips .chip button.ok { background: var(--accent); color: var(--card); }
+#chips .chip .x { border: 0; background: transparent; cursor: pointer; font-size: 14px; padding: 2px 6px; border-radius: 999px; color: var(--ink); }
 #transcript .partial { color: #ffffffa0; font-style: italic; }
 #status { align-self: center; font-size: 11px; color: var(--muted); max-width: 40vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
@@ -224,8 +211,6 @@ body.talking .listen select { background: var(--accent); color: #fff; }
 #pages-list li.pic .t { color: var(--muted); font-style: italic; }
 #pages-list .x { position: absolute; right: 6px; top: 6px; padding: 0 5px; font-size: 13px; line-height: 1.3; border: 1px solid #0002; border-radius: 5px; background: #fff; cursor: pointer; opacity: 0; }
 #pages-list li:hover .x { opacity: 1; }
-#pages button { font: inherit; padding: 4px 8px; border-radius: 6px; border: 1px solid #00000026; background: #fff; cursor: pointer; }
-#page-new { border-style: dashed !important; }
 .pages-out { display: flex; flex-wrap: wrap; gap: 4px; }
 .pages-tip { margin: 0; color: var(--muted); font-size: 11px; }
 
@@ -244,7 +229,6 @@ body:has(#pages:not([hidden])) #log { left: 204px; }
 #picture[hidden] { display: none; }
 #picture p { margin: 0; color: var(--muted); font-size: 13px; }
 #picture img { width: 100%; height: 100%; object-fit: contain; min-height: 0; }
-#style { max-width: 160px; }
 
 /* Slice 14: an item's extra headings (dashed, in the heading's colour) and relations between items. */
 .member { fill: none; stroke: var(--member, var(--muted)); stroke-width: 2.2; stroke-dasharray: 2 7; stroke-linecap: round; opacity: .9; }

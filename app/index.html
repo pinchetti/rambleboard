@@ -7,6 +7,7 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="alternate icon" href="/rambleboard.ico" />
     <link rel="stylesheet" href="/src/style.css" />
+    <link rel="stylesheet" href="/src/controls.css" />
   </head>
   <body>
     <header class="bar">
@@ -47,13 +48,13 @@
         <button id="icons" title="Show words as icons where one fits, and back (or say: Board, icons on / Board, words)" aria-pressed="false">Icons</button>
       </div>
       <div class="group">
-        <button id="slide" title="A new, empty slide after this one (S, or say: Board, new slide)">+ Slide</button>
+        <button id="slide" title="A new, empty slide after this one (S, or say: Board, new slide)">New slide</button>
         <button id="slides" title="Show or hide the slides">Slides</button>
         <button id="export-png" title="Save the current view as an image">PNG</button>
         <button id="export-html" title="Save everything as one HTML file that opens offline">Export</button>
       </div>
       <details class="more">
-        <summary>More</summary>
+        <summary id="more" title="Demo, clearing the slide, rehearsal and other settings">More</summary>
         <div class="more-panel">
           <button id="demo" title="Play a scripted intake, as if the model were streaming it">Play demo</button>
           <button id="stress" title="Add 50 items fast and measure frame times">Stress 50</button>
@@ -76,7 +77,7 @@
     <aside id="pages" aria-label="Slides">
       <div class="pages-bar"><strong>Slides</strong> <span id="pages-count"></span></div>
       <ol id="pages-list"></ol>
-      <button id="page-new" title="A new, empty slide after this one (S)">+ New slide</button>
+      <div class="pages-out"><button id="page-new" title="A new, empty slide after this one (S)">New slide</button></div>
       <div class="pages-out">
         <button id="present" title="Open the deck in a new tab, from this slide, and present it with the arrow keys">Present</button>
         <button id="export-deck" title="Save the slides as one HTML file; print it for a PDF">Export deck</button>
@@ -104,7 +105,7 @@
 
     <form id="input" autocomplete="off">
       <input id="line" placeholder='Type an item ("Email: too many newsletters"), an operation (tick #3), or "> words" to say something to the board' />
-      <button type="submit">Add</button>
+      <button id="add" type="submit">Add</button>
       <span id="status"></span>
     </form>
     <div id="log" aria-live="polite"></div>

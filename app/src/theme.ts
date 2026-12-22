@@ -58,11 +58,15 @@ export interface Look {
   heading?: Heading
   /** Items without an outline round them (Chalkboard). */
   boxless?: boolean
+  /** The buttons and menus round the board (slice 16). Unset: the set that suits the rest of the look. */
+  controls?: Controls
 }
 
 export type Pattern = 'blobs' | 'bubbles' | 'cork' | 'facets' | 'chalk' | 'skyline' | 'none'
 const PATTERNS: Pattern[] = ['blobs', 'bubbles', 'cork', 'facets', 'chalk', 'skyline', 'none']
 export type Heading = 'postit' | 'highlight' | 'bubble' | 'underline'
+export type Controls = 'plain' | 'bubble' | 'clean' | 'chalk' | 'neon' | 'leather' | 'panel'
+const CONTROLS: Controls[] = ['plain', 'bubble', 'clean', 'chalk', 'neon', 'leather', 'panel']
 const HEADINGS: Heading[] = ['postit', 'highlight', 'bubble', 'underline']
 
 const LOOKS = ['glow', 'sketch', 'bold', 'ruled', 'leather', 'circuit', 'crisp', 'boxless'] as const
@@ -151,6 +155,7 @@ export function validTheme(raw: unknown): Theme | null {
   for (const k of LOOKS) if (raw2[k] === true) look[k] = true
   if (PATTERNS.includes(raw2.pattern as Pattern)) look.pattern = raw2.pattern as Pattern
   if (HEADINGS.includes(raw2.heading as Heading)) look.heading = raw2.heading as Heading
+  if (CONTROLS.includes(raw2.controls as Controls)) look.controls = raw2.controls as Controls
   return { name, colors, fonts, ...(fontFiles.length ? { fontFiles } : {}), ...(voice ? { voice } : {}), ...(Object.keys(look).length ? { look } : {}) }
 }
 
