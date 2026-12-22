@@ -296,13 +296,22 @@ describe('Rambleboard bubbles and the Offload Clinic corkboard (REQ-019, REQ-020
     expect(svg).toMatch(/<text[^>]*>(?:<tspan[^>]*>Blah<\/tspan>){3}<\/text>/)
   })
 
-  it('Rambleboard\'s bubbles are half as far from the paper as the other patterns\' shapes', () => {
-    const fills = (svg: string) => [...new Set([...svg.matchAll(/fill="(#[0-9a-f]{6})"/gi)].map((m) => m[1].toLowerCase()))]
+  it('Rambleboard\'s bubbles are lighter than other patterns\' shapes, but their words and outlines keep the darker shade', () => {
     const gap = (h: string) => Math.max(...rgb(h).map((v, i) => Math.abs(v - rgb(DEFAULT_THEME.colors.paper)[i])))
-    const bubbles = fills(uri(backdropCss(DEFAULT_THEME))).map(gap)
-    const blobs = fills(uri(backdropCss({ ...DEFAULT_THEME, look: { pattern: 'blobs' } }))).map(gap)
-    expect(Math.max(...bubbles)).toBeLessThanOrEqual(Math.ceil(Math.max(...blobs) / 2))
-    expect(Math.min(...bubbles), 'still visible').toBeGreaterThan(0)
+    const svg = uri(backdropCss(DEFAULT_THEME))
+    const blobShades = [...new Set([...uri(backdropCss({ ...DEFAULT_THEME, look: { pattern: 'blobs' } })).matchAll(/fill="(#[0-9a-f]{6})"/gi)].map((m) => m[1].toLowerCase()))]
+    const darker = blobShades.reduce((a, b) => (gap(b) > gap(a) ? b : a))
+    const bubbleFills = new Set([...svg.matchAll(/<path class="bubble" fill="(#[0-9a-f]{6})"/gi)].map((m) => m[1].toLowerCase()))
+    const strokes = new Set([...svg.matchAll(/<path class="bubble"[^>]*stroke="(#[0-9a-f]{6})"/gi)].map((m) => m[1].toLowerCase()))
+    const words = new Set([...svg.matchAll(/<text fill="(#[0-9a-f]{6})"/gi)].map((m) => m[1].toLowerCase()))
+    for (const f of bubbleFills) {
+      expect(gap(f), 'lighter: half as far from the paper').toBeLessThanOrEqual(Math.ceil(Math.max(...blobShades.map(gap)) / 2))
+      expect(gap(f), 'still visible').toBeGreaterThan(0)
+    }
+    expect([...words], 'the words keep the darker shade').toEqual([darker])
+    expect([...strokes], 'and so do the outlines').toEqual([darker])
+    // Enough contrast between the words and their bubble to read them.
+    for (const f of bubbleFills) expect(gap(darker) - gap(f)).toBeGreaterThanOrEqual(4)
   })
 
   it('the cork is cork-brown with grain, the same every time, and items sit on it as pale cards', () => {
