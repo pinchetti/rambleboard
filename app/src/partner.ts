@@ -12,7 +12,7 @@ import type { Item } from './types'
 
 export interface PartnerDeps {
   session: DeckSession
-  suggest(text: string): void
+  suggest(text: string, options?: string[]): void
   card(prompt: string): void
   log(msg: string): void
 }
@@ -24,11 +24,13 @@ export class PartnerStream {
   private aliases = new Map<string, Aliases>()
   private slideAliases = new Map<string, string>()
   private suggested = false
+  private carded = false
   readonly errors: { line: string; error: string }[] = []
 
   constructor(
     private deps: PartnerDeps,
-    private opts: { pause?: boolean } = {},
+    /** visual: what the host asked to see. The reply is then a card and nothing else. */
+    private opts: { pause?: boolean; visual?: string } = {},
   ) {}
 
   push(chunk: string): void {
@@ -44,6 +46,9 @@ export class PartnerStream {
   end(): void {
     if (this.buf.trim()) this.line(this.buf)
     this.buf = ''
+    // Asked for an animation and none came: make it from the host's own words.
+    if (this.opts.visual && !this.carded) this.deps.card(this.opts.visual)
+    this.carded = true
   }
 
   private get session(): DeckSession {
@@ -96,12 +101,15 @@ export class PartnerStream {
       if (op.kind !== 'suggest') return this.refuse(line, 'a look on a pause may only suggest')
       if (this.suggested) return this.refuse(line, 'one suggestion at a time')
     }
+    // They asked to see something: a script of it, written out as items, is not that.
+    if (this.opts.visual && (op.kind !== 'askcard' || this.carded)) return
     const s = this.session
     switch (op.kind) {
       case 'suggest':
         this.suggested = true
-        return this.deps.suggest(op.text)
+        return op.options ? this.deps.suggest(op.text, op.options) : this.deps.suggest(op.text)
       case 'askcard':
+        this.carded = true
         return this.deps.card(op.prompt)
       case 'newslide': {
         if (op.alias && this.slideAliases.has(op.alias)) return this.refuse(line, `alias ${op.alias} already used`)

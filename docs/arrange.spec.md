@@ -78,6 +78,21 @@ headings and list rows.
 | REQ-041 | When a person drags a heading in the list, the system shall reorder the headings. |
 | REQ-042 | If an item is dropped inside its own branch, or would go deeper than 5 levels, then nothing shall change. |
 
+### After Anouk's first try (23 Dec 2026)
+
+A rambled request for an animation came back as a list of steps, and "this or that?" suggestions
+only had a **Yes** button.
+
+| ID | Statement |
+|---|---|
+| REQ-050 | When "Board, …" is heard in the room, the system shall wait 2.2 s (4.5 s while someone is still talking) and treat phrases that start within 2.5 s of the last as part of the same request, not as notes. Typed words and push-to-talk shall not wait. |
+| REQ-051 | When the request asks for an animation or something in a card, the system shall make one card and put nothing else on the board, even if the partner writes something else. |
+| REQ-052 | When a suggestion offers a choice, the system shall show a button for each answer instead of **Yes**. An answer can be clicked, or said by name or number; a plain "yes" shall not pick one. |
+| REQ-053 | In Process and Timeline, long steps shall wrap sooner; ticks shall not cover arrows, nor connection labels cover words where there is room beside them. |
+| REQ-054 | Every colour the stylesheet uses shall be defined by the style (✦ items were drawn black). A numbered repeat of an item ("3. Banks lend") shall be refused as a duplicate. |
+| REQ-055 | When an animation is mentioned without "Board,", the system shall offer to make one of what was just described, and make nothing until that is accepted. |
+| REQ-056 | A card's content shall fit its frame however long the request is. If the model runs out of room, the card shall say so. |
+
 ## 4. How it is kept
 
 `Board.pins[layout][ref]`: a heading's place on the map, or an item's place relative to its

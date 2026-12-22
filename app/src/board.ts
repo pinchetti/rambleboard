@@ -43,7 +43,8 @@ export function catKey(name: string): string {
 }
 
 function norm(text: string): string {
-  return text.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+  // "3. Banks lend" is the same item as "Banks lend".
+  return text.trim().toLowerCase().replace(/^\d{1,2}[.)]\s+(?=\S)/, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 }
 
 export function emptyBoard(title = "What we're dealing with"): Board {

@@ -152,3 +152,32 @@ def test_offline_partner_says_nothing(monkeypatch):
     monkeypatch.setenv("RB_PROVIDER", "offline")
     m = Model(cfg.load())
     assert asyncio.run(collect(m.partner_ops("msg", "directed"))) == ""
+
+
+# ── cards (docs/arrange.spec.md REQ-056) ──
+
+def test_card_cut_off_is_an_error_not_half_a_page(monkeypatch):
+    import llm
+
+    m, _ = model_with("", monkeypatch)
+
+    class Cut:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        async def get_final_message(self):
+            return SimpleNamespace(usage=None, stop_reason="max_tokens", content=[])
+
+    m.client = SimpleNamespace(messages=SimpleNamespace(stream=lambda **k: Cut()),
+                               beta=SimpleNamespace(messages=SimpleNamespace(stream=lambda **k: Cut())))
+    monkeypatch.setattr(m, "_log", lambda *a: None)
+    with pytest.raises(llm.ModelError, match="cut off"):
+        asyncio.run(m.card("money down a pyramid"))
+
+
+def test_partner_offers_choices_as_answers_and_animations_as_cards():
+    assert 'suggest "question" "answer 1" "answer 2"' in PARTNER_SYSTEM
+    assert "is ONE card line and nothing else" in PARTNER_SYSTEM

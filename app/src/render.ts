@@ -535,12 +535,34 @@ export class MindMapRenderer {
       const sgn = far(bow) >= far(-bow) ? 1 : -1
       // Across a column the bow also has to clear the boxes' own width.
       const clear = Math.abs(dx) < Math.max(ba.hw, bb.hw) ? Math.max(ba.hw, bb.hw) * 0.9 : 0
-      const cx = mx + nx * sgn * (bow + clear), cy = my + ny * sgn * (bow + clear)
-      const p = this.edge(ba, cx, cy, 3), q = this.edge(bb, cx, cy, 6)
+      let cx = mx + nx * sgn * (bow + clear), cy = my + ny * sgn * (bow + clear)
+      let p = this.edge(ba, cx, cy, 3), q = this.edge(bb, cx, cy, 6)
+      // Between rows of steps: through the gap between them, not along a row and over its words.
+      if (this.sequence.length && Math.abs(dy) > 1) {
+        const down = Math.sign(dy)
+        p = { x: ba.x, y: ba.y + down * (ba.hh + 3) }
+        q = { x: bb.x, y: bb.y - down * (bb.hh + 6) }
+        cx = (p.x + q.x) / 2
+        cy = (p.y + q.y) / 2
+      }
       r.el.setAttribute('d', `M ${p.x.toFixed(1)} ${p.y.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${q.x.toFixed(1)} ${q.y.toFixed(1)}`)
-      const lx = 0.25 * p.x + 0.5 * cx + 0.25 * q.x, ly = 0.25 * p.y + 0.5 * cy + 0.25 * q.y
+      const { x: lx, y: ly } = this.labelSpot(p, { x: cx, y: cy }, q, Number(r.pill.getAttribute('width')) / 2)
       r.tag.setAttribute('transform', `translate(${lx.toFixed(1)} ${ly.toFixed(1)})`)
     }
+  }
+
+  /** Where a connection's label goes: the middle of its line, or the nearest place along it that covers no words. */
+  private labelSpot(p: XY, c: XY, q: XY, hw: number): XY {
+    const at = (t: number) => ({ x: (1 - t) ** 2 * p.x + 2 * t * (1 - t) * c.x + t * t * q.x, y: (1 - t) ** 2 * p.y + 2 * t * (1 - t) * c.y + t * t * q.y })
+    const boxes = [...this.nodes.values()].filter((n) => !n.g.classList.contains('unplaced')).map((n) => this.box(n))
+    const clear = (s: XY) => boxes.every((b) => Math.abs(b.x - s.x) >= b.hw + hw || Math.abs(b.y - s.y) >= b.hh + 10)
+    for (const off of [0, -26, 26])
+      for (const t of [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8]) {
+        const s = at(t)
+        s.y += off
+        if (clear(s)) return s
+      }
+    return at(0.5)
   }
 
   /** Positions for the board's template. Nodes left out (e.g. headers in a process) are hidden. */
@@ -866,7 +888,8 @@ export class MindMapRenderer {
       else el.removeAttribute('marker-end')
       const sameRow = Math.abs(a.to.y - b.to.y) < 1
       if (sameRow) {
-        el.setAttribute('d', connector(a.cur.x + a.w + 6, a.cur.y, b.cur.x - 6, b.cur.y))
+        // A tick sits just after its step; the arrow starts past it.
+        el.setAttribute('d', connector(a.cur.x + a.w + (a.ticked ? 38 : 6), a.cur.y, b.cur.x - 6, b.cur.y))
       } else {
         const ax = a.cur.x + a.w / 2, ay = a.cur.y + ITEM_H / 2 + 4
         const bx = b.cur.x + b.w / 2, by = b.cur.y - ITEM_H / 2 - 6

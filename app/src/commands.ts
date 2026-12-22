@@ -99,6 +99,17 @@ export function asksForCard(phrase: string): boolean {
   return !!namedCard(phrase)
 }
 
+/** Filing words that merely mention an animation or a card: "move the animation ideas to Marketing". */
+const FILING = /^(?:add|move|rename|file|group|sort|tick|untick|remove|delete|merge|link|put)\b/i
+
+/** The host wants something to look at, not notes about it: an animation, or something in a card. */
+export function wantsVisual(raw: string): boolean {
+  const t = raw.trim().replace(POLITE, '')
+  if (/\b(?:in|as|into|on)\s+(?:an?|the)\s+(?:new\s+)?(?:card|(?:\w+\s+)?animation)\b(?!\s+(?:reader|payment)s?)/i.test(t)) return true
+  if (FILING.test(t)) return false
+  return /^(?:animate|an?\s+(?:\w+\s+)?animat(?:ion|ed))\b/i.test(t) || /\b(?:create|make|draw|build|generate|show|give|want|need|turn|do|see|like)\b.*\banimat(?:ion|ed|e)\b/i.test(t)
+}
+
 /** Typed words meant for the board: "Board, undo". "Board: too many meetings" is an item. */
 export function saidToBoard(line: string): boolean {
   return /^\s*(?:hey,?\s+|ok(?:ay)?,?\s+)?board\s*,\s*\S/i.test(line)

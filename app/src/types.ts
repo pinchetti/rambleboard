@@ -168,7 +168,7 @@ export type Op =
   | { kind: 'newslide'; title: string; alias?: string }
   | { kind: 'copy'; refs: string[]; to?: string; category?: string }
   | { kind: 'lens'; ref: string; template: string }
-  | { kind: 'suggest'; text: string }
+  | { kind: 'suggest'; text: string; options?: string[] }
   | { kind: 'askcard'; prompt: string }
   // Local only: drawing, moving and cards. Never parsed from model output.
   | { kind: 'shape'; shape: NewShape }

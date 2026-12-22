@@ -44,7 +44,7 @@ export class TypedLines {
       const t = this.clock.now()
       const text = line.slice(1).trim()
       this.deps.said?.(text)
-      this.deps.hear({ text, start: t - 1500, end: t }, this.deps.view() === 'canvas' ? 'presenter' : 'room')
+      this.deps.hear({ text, start: t - 1500, end: t, typed: true }, this.deps.view() === 'canvas' ? 'presenter' : 'room')
       return
     }
     if (selected?.startsWith('S') && who === 'person' && !/^\w+\s+[#SLC]\d/i.test(line) && !line.includes('"')) {

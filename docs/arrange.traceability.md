@@ -20,4 +20,11 @@ Tests: `app/tests/arrange.test.ts` (A), `app/tests/arrangeRender.test.ts` (R). "
 | REQ-036, REQ-037, REQ-038 | A, R | green |
 | REQ-040, REQ-041 | A "reordering", R "dragging in the list"; browser | green |
 | REQ-042 | A "refuses a loop" | green |
+| REQ-050 | V (`visualAsk.test.ts`) "said in several breaths"; browser with the live model (phrases fed in, not a microphone) | green |
+| REQ-051 | V "knowing an animation is wanted"; browser with the live model | green |
+| REQ-052 | V "suggestions with a choice"; browser (clicked) | green |
+| REQ-053 | V "long steps wrap"; ticks and labels: browser only | green |
+| REQ-054 | V "every colour", "a numbered repeat"; browser | green |
+| REQ-055 | V "an animation mentioned" | green |
+| REQ-056 | V "cannot stretch a card", server `test_card_cut_off`; browser | green |
 | DoD: Anouk has tried it | | not-run |

@@ -54,7 +54,7 @@ main { position: relative; min-height: 0; }
 .node { cursor: pointer; transition: opacity 0.3s; }
 .node.item .shape { fill: #ffffff00; transition: fill 0.6s; }
 .node.item.fresh .shape { fill: var(--fresh); }
-.node.item.synth .label { font-style: italic; fill: var(--heading); }
+.node.item.synth .label { font-style: italic; fill: var(--cat); }
 /* Headings as post-it notes (slice 13): pale paper, a shadow, a curled corner; dark text on every style. */
 .node.cat.note .postit { stroke: none; filter: drop-shadow(1px 3px 2.5px #0000004d); }
 .node.cat.note .curl { stroke: none; filter: brightness(0.84) drop-shadow(-1px -1px 1.5px #00000033); }
@@ -97,7 +97,7 @@ main { position: relative; min-height: 0; }
 #list .tickbox { width: 24px; height: 24px; border: 2px solid var(--ink); border-radius: 5px; background: #fff; color: var(--tick); font-size: 18px; font-weight: 800; line-height: 1; padding: 0; cursor: pointer; flex: none; }
 #list li.auto .tickbox { color: var(--tick-auto); }
 #list li.ticked .text { color: var(--muted); }
-#list li.synth .text { font-style: italic; color: var(--heading); }
+#list li.synth .text { font-style: italic; color: var(--cat); }
 #list .id { margin-left: auto; font-family: var(--ui); font-size: 11px; color: var(--muted); }
 @keyframes appear { from { opacity: 0; transform: translateY(4px); } }
 
@@ -138,13 +138,13 @@ body.talking .listen select { background: var(--accent); color: #fff; }
 
 /* ── cards ──────────────────────────────────────────────────────── */
 #cards { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
-.card { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: auto; display: grid; grid-template-rows: 30px 1fr; background: #fff; border: 2.5px solid var(--ink); border-radius: 14px; box-shadow: 0 6px 18px #0002; overflow: hidden; animation: fadein 0.4s ease-out; }
+.card { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: auto; display: grid; grid-template: 30px 1fr / minmax(0, 1fr); background: #fff; border: 2.5px solid var(--ink); border-radius: 14px; box-shadow: 0 6px 18px #0002; overflow: hidden; animation: fadein 0.4s ease-out; }
 @keyframes fadein { from { opacity: 0; } }
 .card.dragging { opacity: 0.85; }
 .card-bar { display: flex; align-items: center; gap: 8px; padding: 0 6px 0 12px; background: var(--cat); color: #fff; font: 14px var(--hand); cursor: grab; }
 .card-bar span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card-bar button { background: none; border: none; color: #fff; font-size: 20px; cursor: pointer; line-height: 1; }
-.card-body { position: relative; min-height: 0; display: grid; place-items: center; }
+.card-body { position: relative; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; }
 .card-body iframe { width: 100%; height: 100%; border: 0; display: block; }
 .card-msg { font: 18px var(--hand); color: var(--muted); margin: 0; padding: 12px; text-align: center; }
 .card-msg.drawing { animation: pulse 1.2s ease-in-out infinite; }

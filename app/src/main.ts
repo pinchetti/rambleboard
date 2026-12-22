@@ -180,7 +180,7 @@ function runInstant(cmd: Instant): void {
   else if (cmd.kind === 'yes') {
     const t = chips.accept()
     if (t) brain.accept(t)
-    else log('no suggestion to accept')
+    else log(chips.list.length ? 'that one offers a choice: say which, or click it' : 'no suggestion to accept')
   } else if (cmd.kind === 'mode') {
     setMode(cmd.mode)
   } else if (cmd.kind === 'icons') {
@@ -240,10 +240,26 @@ function paintChips(): void {
       el.className = 'chip'
       el.innerHTML = `<span class="mark">${SYNTH_MARK}</span><span class="t"></span><button class="ok" title="Do it (or say: Board, yes)">Yes</button><button class="x" title="Dismiss (or say: Board, no)" aria-label="Dismiss">×</button>`
       el.querySelector('.t')!.textContent = c.text
-      el.querySelector<HTMLButtonElement>('.ok')!.onclick = () => {
+      const ok = el.querySelector<HTMLButtonElement>('.ok')!
+      ok.onclick = () => {
         const t = chips.accept(c.id)
         if (t) brain.accept(t)
       }
+      // A choice: a button for each answer instead of Yes.
+      if (c.options.length)
+        ok.replaceWith(
+          ...c.options.map((o) => {
+            const b = document.createElement('button')
+            b.className = 'ok'
+            b.textContent = o
+            b.title = `Or say: Board, ${o}`
+            b.onclick = () => {
+              const got = chips.choose(c.id, o)
+              if (got) brain.choose(got.text, got.option)
+            }
+            return b
+          }),
+        )
       el.querySelector<HTMLButtonElement>('.x')!.onclick = () => chips.dismiss(c.id)
       return el
     }),
@@ -285,13 +301,15 @@ const brain = new Brain(store, {
     proactive: () => proactiveBox.checked,
     chips: () => chips.list.length,
     deck: () => deckText(deck, store.board),
-    stream: (pause) =>
-      new PartnerStream({ session, suggest: (t) => void chips.add(t), card: (p) => requestCard(p), log }, { pause }),
+    stream: (pause, visual) =>
+      new PartnerStream({ session, suggest: (t, options) => void chips.add(t, options), card: (p) => requestCard(p), log }, { pause, visual }),
+    pick: (said) => chips.pick(said),
   },
   view: () => view,
   voice: () => theme().voice ?? '',
   run: runInstant,
   card: (prompt) => requestCard(prompt),
+  offer: (text) => void chips.add(text, []),
   log,
   busy: (on) => {
     statusState.busy = on
@@ -687,6 +705,7 @@ canvas.onPlace = (id, x, y) => store.apply({ kind: 'place', ref: id, x, y }, 'pe
 listener.onPartial = (p) => {
   partial = p.text
   paintTranscript()
+  brain.talking(p)
 }
 listener.onFinal = (p) => {
   partial = ''

@@ -62,6 +62,7 @@ cd app && npm run dev                          # the board, http://127.0.0.1:518
 
 **Cards**
 - [ ] Say "Board, create a card showing how a context window fills up" (or "Board, animate…", or **Card…**). "drawing… 1 s" appears at once; the card arrives in 10–40 seconds, on the slide you asked from even if you have moved on.
+- [ ] Ramble one: "Board, show money trickling down a pyramid… and being paid back up by the workers… as an animation". One card appears and none of it lands on the board as steps. Then mention an animation without "Board,": a chip offers to make it.
 - [ ] **Card… → Ready-made** puts a prepared card up instantly. Use these for anything you know you'll want; generated cards are the backup, not the plan.
 - [ ] Close a card with ×. Drag its green bar to move it, any edge or corner to resize. The map moves over to make room.
 

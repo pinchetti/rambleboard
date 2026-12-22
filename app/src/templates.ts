@@ -138,6 +138,8 @@ export function gridLayout(cats: LayoutCat[]): Map<string, Pos> {
 }
 
 const PER_ROW = 4
+/** Long steps wrap sooner, so the words stay big enough to read. */
+const MAX_SEQ_W = 1500
 const STEP_GAP = 70
 const SEQ_ROW = 110
 
@@ -149,7 +151,17 @@ export function sequenceLayout(items: { id: string; w: number }[]): Map<string, 
   const out = new Map<string, Pos>()
   out.set('root', { x: 0, y: -TITLE_GAP - 10, side: 1 })
   const rows: { id: string; w: number }[][] = []
-  for (let i = 0; i < items.length; i += PER_ROW) rows.push(items.slice(i, i + PER_ROW))
+  let wide = 0
+  for (const it of items) {
+    const row = rows[rows.length - 1]
+    if (row && row.length < PER_ROW && wide + STEP_GAP + it.w <= MAX_SEQ_W) {
+      row.push(it)
+      wide += STEP_GAP + it.w
+    } else {
+      rows.push([it])
+      wide = it.w
+    }
+  }
   rows.forEach((row, r) => {
     const total = row.reduce((a, it) => a + it.w, 0) + (row.length - 1) * STEP_GAP
     let x = -total / 2

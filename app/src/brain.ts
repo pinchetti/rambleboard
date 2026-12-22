@@ -1,6 +1,6 @@
 import { LineStream, type Store } from './board'
 import { boardText } from './boardText'
-import { asksForCard, classify, isYes, type Instant } from './commands'
+import { asksForCard, classify, isYes, wantsVisual, type Instant } from './commands'
 import { AFTER_MS, describe, ready, speechFor, type Said } from './fusion'
 import { streamOps, streamPartner, type OpsRequest, type PartnerRequest } from './api'
 
@@ -20,8 +20,10 @@ export interface PartnerUI {
   chips(): number
   /** The whole deck as text. */
   deck(): string
-  /** A sink for one reply; `pause`: only one suggestion may come through. */
-  stream(pause: boolean): PartnerSink
+  /** A sink for one reply. `pause`: only one suggestion may come through. `visual`: only a card, of this. */
+  stream(pause: boolean, visual?: string): PartnerSink
+  /** The words answer a suggestion that offers a choice: what was chosen (the suggestion is taken). */
+  pick?(said: string): { text: string; option: string } | undefined
 }
 
 export type View = 'map' | 'list' | 'canvas'
@@ -30,6 +32,8 @@ export interface BrainUI {
   view(): View
   run(cmd: Instant): void
   card(prompt: string): void
+  /** Show a suggestion of the app's own. */
+  offer?(text: string): void
   log(msg: string): void
   busy(on: boolean): void
   /** The board's brand voice, sent with each model call (slice 11). */
@@ -57,6 +61,16 @@ export const browserClock: Clock = {
 }
 
 export const ROOM_GAP_MS = 4000
+/** After "Board, …" in the room: how long to wait for the rest of it (slice 15). People pause for breath. */
+export const HOLD_MS = 2200
+/** The same while someone can be heard talking: their phrase is still on its way. */
+const HOLD_TALKING_MS = 4500
+/** Words that start this soon after the last ones ended are still the same request. */
+const FOLLOW_GAP_MS = 2500
+const MAX_FOLLOW = 12
+/** An animation was mentioned, but not to the board: how much of the talk before it is about it. */
+const WANTED_MS = 60_000
+export const OFFER = 'Make an animation of what you just described?'
 /** Quiet needed before the partner takes a look of its own (slice 12). */
 export const PAUSE_MS = 5000
 /** At most one proactive look this often. */
@@ -67,7 +81,7 @@ const KEEP_SPEECH_MS = 10 * 60 * 1000
 
 type Job =
   | { kind: 'room' | 'presenter' | 'directed' | 'shapes'; req: Omit<OpsRequest, 'board'> }
-  | { kind: 'partner'; instruction: string }
+  | { kind: 'partner'; instruction: string; visual?: string }
 
 /**
  * Decides what to do with each phrase: instant command, card, instruction or content; batches
@@ -80,6 +94,10 @@ export class Brain {
   private shapes: { id: string; at: number; kind: string }[] = []
   private queue: Job[] = []
   private inFlight = false
+  /** "Board, …" just heard, waiting for the rest of it. */
+  private held: { card: boolean; words: string[]; end: number; cancel: () => void } | null = null
+  /** What an offered animation would show (OFFER). */
+  private wanted = ''
   private lastRoomCall = 0
   private cancelTimer?: () => void
   private clock: Clock
@@ -120,10 +138,29 @@ export class Brain {
     // is just talk: there it takes "Board, yes".
     if (source === 'presenter' && (this.ui.partner?.chips() ?? 0) > 0 && isYes(text)) return this.ui.run({ kind: 'yes' })
     // With push-to-talk, "create a card explaining…" is a request even without "Board," (slice 15).
-    const h = classify(source === 'presenter' && asksForCard(text) ? `Board, ${text}` : text)
+    let h = classify(text)
+    if (this.held && h.kind === 'content' && source === 'room' && p.start - this.held.end <= FOLLOW_GAP_MS && this.held.words.length < MAX_FOLLOW) {
+      this.held.words.push(text)
+      this.held.end = p.end
+      return this.wait(HOLD_MS)
+    }
+    this.release()
+    if (source === 'presenter' && asksForCard(text)) h = classify(`Board, ${text}`)
+    // An answer to "this or that?".
+    const answer = h.kind === 'directed' ? h.instruction : source === 'presenter' && h.kind === 'content' ? text : null
+    const picked = answer && this.ui.partner?.pick?.(answer)
+    if (picked) return this.choose(picked.text, picked.option)
     if (h.kind === 'instant') return this.ui.run(h.cmd)
-    if (h.kind === 'card') return this.ui.card(h.prompt)
-    if (h.kind === 'directed') return this.instruct(h.instruction)
+    if (h.kind === 'card' || h.kind === 'directed') {
+      this.held = { card: h.kind === 'card', words: [h.kind === 'card' ? h.prompt : h.instruction], end: p.end, cancel: () => {} }
+      // Typed words and push-to-talk arrive whole.
+      return p.typed || source === 'presenter' ? this.release() : this.wait(HOLD_MS)
+    }
+    // Not said to the board, so nothing is made unasked; it is offered.
+    if (wantsVisual(text) && this.ui.offer) {
+      this.wanted = this.said.filter((s) => s.end > p.end - WANTED_MS).map((s) => s.text.trim()).join(' ').slice(-900)
+      this.ui.offer(OFFER)
+    }
     this.heardSinceLook++
     this.lastHeard = this.clock.now()
     this.clock.after(PAUSE_MS, () => this.look())
@@ -141,15 +178,43 @@ export class Brain {
     }
   }
 
-  /** An instruction from the app itself, sent like "Board, …" speech. */
-  instruct(instruction: string): void {
-    if (this.partnerOn) return this.enqueue({ kind: 'partner', instruction })
+  /** Someone is part-way through a phrase: if it follows "Board, …", wait for it. */
+  talking(p: Said): void {
+    if (this.held && p.start - this.held.end <= FOLLOW_GAP_MS) this.wait(HOLD_TALKING_MS)
+  }
+
+  private wait(ms: number): void {
+    this.held!.cancel()
+    this.held!.cancel = this.clock.after(ms, () => this.release())
+  }
+
+  /** The request is complete: act on all of it. */
+  private release(): void {
+    const h = this.held
+    if (!h) return
+    h.cancel()
+    this.held = null
+    const said = h.words.join(' ')
+    if (h.card) this.ui.card(said)
+    else this.instruct(said, wantsVisual(said) ? said : undefined)
+  }
+
+  /** An instruction, from "Board, …" or the app itself. `visual`: it asks to see this, so a card must come of it. */
+  instruct(instruction: string, visual?: string): void {
+    if (this.partnerOn) return this.enqueue({ kind: 'partner', instruction, visual })
+    if (visual) return this.ui.card(visual)
     this.enqueue({ kind: 'directed', req: { mode: 'directed', instruction, speech: '', earlier: this.recent() } })
   }
 
   /** A person accepted a suggestion chip: the partner carries it out. */
   accept(suggestion: string): void {
-    this.instruct(`The host accepted your suggestion: "${suggestion}". Do it now.`)
+    if (suggestion === OFFER && this.wanted) return this.instruct(`Make an animated card of what the host just described: "${this.wanted}"`, this.wanted)
+    this.instruct(`The host accepted your suggestion: "${suggestion}". Do it now.`, wantsVisual(suggestion) ? suggestion : undefined)
+  }
+
+  /** A person chose one answer to a suggestion that offered several. */
+  choose(question: string, option: string): void {
+    this.instruct(`You asked: "${question}" The host chose: "${option}". Do that now, and only that.`, /\banimat/i.test(option) ? option : undefined)
   }
 
   /** The conversation for the partner: more of it than the scribe gets. */
@@ -253,7 +318,7 @@ export class Brain {
     if (job.kind === 'partner') {
       try {
         const p = this.ui.partner!
-        const sink = p.stream(false)
+        const sink = p.stream(false, job.visual)
         const voice = this.ui.voice?.()
         const req: PartnerRequest = { trigger: 'directed', instruction: job.instruction, deck: p.deck(), earlier: this.conversation(), ...(voice ? { voice } : {}) }
         await this.partnerPort!(req, (chunk) => {
