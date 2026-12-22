@@ -202,9 +202,9 @@ function lookCss(l: Look | undefined): string {
 const hex2 = (n: number) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0')
 const chans = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
 /** Paper moved towards the ink by k, at most 10 a channel, so labels keep their contrast. */
-function shade(paper: string, ink: string, k: number): string {
+function shade(paper: string, ink: string, k: number, scale = 1): string {
   const p = chans(paper), q = chans(ink)
-  return '#' + p.map((v, i) => hex2(v + Math.max(-10, Math.min(10, (q[i] - v) * k)))).join('')
+  return '#' + p.map((v, i) => hex2(v + Math.max(-10, Math.min(10, (q[i] - v) * k)) * scale)).join('')
 }
 /** Paper darkened by up to `by` a channel (the skyline is darker than the sky). */
 const darker = (paper: string, by: number) => '#' + chans(paper).map((v) => hex2(v - by)).join('')
@@ -346,7 +346,9 @@ export function backdropCss(t: Theme): string {
   const l = t.look ?? {}
   const p: Pattern = l.pattern ?? (l.ruled || l.leather ? 'none' : 'blobs')
   if (p === 'none') return ''
-  const a = shade(t.colors.paper, t.colors.ink, 0.03), b = shade(t.colors.paper, t.colors.ink, 0.06)
+  // Rambleboard's bubbles are busier than blobs, so they sit half as far from the paper.
+  const k = p === 'bubbles' ? 0.5 : 1
+  const a = shade(t.colors.paper, t.colors.ink, 0.03, k), b = shade(t.colors.paper, t.colors.ink, 0.06, k)
   if (p === 'cork')
     return (
       `main,.frame{background-color:${CORK.base};background-image:${dataUri(corkSvg())}}` +

@@ -122,6 +122,20 @@ export function connector(x1: number, y1: number, x2: number, y2: number): strin
   return `M ${f(x1)} ${f(y1)} C ${f(mx)} ${f(y1)} ${f(mx)} ${f(y2)} ${f(x2)} ${f(y2)}`
 }
 
+/** A line that leaves downwards and arrives from above (a hierarchy read top to bottom). */
+export function connectorDown(x1: number, y1: number, x2: number, y2: number): string {
+  if (mode === 'circuit') return traceDown(x1, y1, x2, y2)
+  const my = (y1 + y2) / 2
+  return `M ${f(x1)} ${f(y1)} C ${f(x1)} ${f(my)} ${f(x2)} ${f(my)} ${f(x2)} ${f(y2)}`
+}
+
+/** Down a rake's handle at x1, then a rounded turn across into (x2, y2): one tine of a list. */
+export function rake(x1: number, y1: number, x2: number, y2: number): string {
+  if (mode === 'circuit') return rounded([[x1, y1], [x1, y2], [x2, y2]])
+  const r = Math.min(10, Math.abs(y2 - y1), Math.abs(x2 - x1))
+  return `M ${f(x1)} ${f(y1)} L ${f(x1)} ${f(y2 - r)} Q ${f(x1)} ${f(y2)} ${f(x1 + r)} ${f(y2)} L ${f(x2)} ${f(y2)}`
+}
+
 /** Across to x = mx, then up or down, then across to the end. */
 export function trace(x1: number, y1: number, x2: number, y2: number, mx: number): string {
   return rounded([[x1, y1], [mx, y1], [mx, y2], [x2, y2]])

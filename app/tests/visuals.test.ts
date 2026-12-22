@@ -296,6 +296,15 @@ describe('Rambleboard bubbles and the Offload Clinic corkboard (REQ-019, REQ-020
     expect(svg).toMatch(/<text[^>]*>(?:<tspan[^>]*>Blah<\/tspan>){3}<\/text>/)
   })
 
+  it('Rambleboard\'s bubbles are half as far from the paper as the other patterns\' shapes', () => {
+    const fills = (svg: string) => [...new Set([...svg.matchAll(/fill="(#[0-9a-f]{6})"/gi)].map((m) => m[1].toLowerCase()))]
+    const gap = (h: string) => Math.max(...rgb(h).map((v, i) => Math.abs(v - rgb(DEFAULT_THEME.colors.paper)[i])))
+    const bubbles = fills(uri(backdropCss(DEFAULT_THEME))).map(gap)
+    const blobs = fills(uri(backdropCss({ ...DEFAULT_THEME, look: { pattern: 'blobs' } }))).map(gap)
+    expect(Math.max(...bubbles)).toBeLessThanOrEqual(Math.ceil(Math.max(...blobs) / 2))
+    expect(Math.min(...bubbles), 'still visible').toBeGreaterThan(0)
+  })
+
   it('the cork is cork-brown with grain, the same every time, and items sit on it as pale cards', () => {
     const t = validTheme({ name: 'Offload', colors: { paper: '#f2efe9' }, look: { heading: 'postit', pattern: 'cork' } })!
     const css = backdropCss(t)

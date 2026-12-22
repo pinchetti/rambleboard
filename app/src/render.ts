@@ -4,7 +4,7 @@ import { drawn, drawTask, svg, undrawn, writeTask, markLink } from './hand'
 import { mindmapLayout, type Pos } from './layout'
 import { TEMPLATES, columnsLayout, gridLayout, sequenceLayout, treeLayout, type LayoutCat, type TreeNode } from './templates'
 import { allInOrder, itemsInOrder, shownText } from './board'
-import { HIGHLIGHTERS, NOTE_COLOURS, connector, headingMode, highlightRing, lineMode, postIt, roughEllipse, roughRect, seedOf, speechBubble, tickPath, traceDown, underline } from './rough'
+import { HIGHLIGHTERS, NOTE_COLOURS, connector, connectorDown, headingMode, highlightRing, lineMode, postIt, rake, roughEllipse, roughRect, seedOf, speechBubble, tickPath, traceDown, underline } from './rough'
 import { iconHeading, iconize } from './iconWords'
 
 const GLIDE_MS = 400
@@ -36,6 +36,8 @@ interface NodeView {
   /** A heading drawn as a speech bubble (Rambleboard), and which way its tail points: to the title. */
   bubble?: boolean
   tail?: { x: 1 | -1; up: boolean }
+  /** How the line from the parent arrives in a hierarchy (top to bottom); unset: from the side. */
+  link?: 'down' | 'rake'
   tick?: SVGPathElement
   conn?: SVGPathElement
   parent: string | null
@@ -157,6 +159,17 @@ export class MindMapRenderer {
       n.text.setAttribute('text-anchor', 'start')
       n.tick?.setAttribute('d', tickPath(n.side === 1 ? n.w + 20 : -n.w - 20, 0))
     }
+  }
+
+  /** A node's middle, left edge and half height (hierarchy lines run between top and bottom edges). */
+  private midX(n: NodeView): number {
+    return n.kind === 'item' ? n.cur.x + (n.side * n.w) / 2 : n.cur.x
+  }
+  private leftX(n: NodeView): number {
+    return n.kind === 'item' ? (n.side === 1 ? n.cur.x : n.cur.x - n.w) : n.cur.x - n.w / 2
+  }
+  private halfH(n: NodeView): number {
+    return n.kind === 'root' ? ROOT_RY : n.kind === 'cat' ? CAT_H / 2 : ITEM_H / 2
   }
 
   /** Where this node's incoming line ends, and where outgoing lines start. */
@@ -429,6 +442,7 @@ export class MindMapRenderer {
     const isNew = n.t0 === 0
     // A bubble's tail points back to the title.
     const tail = n.bubble ? { x: (p.x < title.x ? -1 : 1) as 1 | -1, up: p.y > title.y + 4 } : undefined
+    n.link = p.link
     if (n.side !== p.side || n.tail?.x !== tail?.x || n.tail?.up !== tail?.up) {
       n.side = p.side
       n.tail = tail
@@ -502,6 +516,14 @@ export class MindMapRenderer {
       if (!n.conn || !n.parent) continue
       const p = this.nodes.get(n.parent)
       if (!p) continue
+      if (n.link === 'down') {
+        n.conn.setAttribute('d', connectorDown(this.midX(p), p.cur.y + this.halfH(p), this.midX(n), n.cur.y - this.halfH(n)))
+        continue
+      }
+      if (n.link === 'rake') {
+        n.conn.setAttribute('d', rake(this.leftX(p) + 8, p.cur.y + this.halfH(p), n.cur.x, n.cur.y))
+        continue
+      }
       const side = n.kind === 'cat' ? n.side : p.side
       const a = this.outPoint(p, side)
       const b = this.inPoint(n)

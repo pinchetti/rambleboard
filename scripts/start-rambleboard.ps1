@@ -12,6 +12,15 @@ function Test-Port([int]$port) {
     try { return $c.ConnectAsync('127.0.0.1', $port).Wait(300) -and $c.Connected } catch { return $false } finally { $c.Dispose() }
 }
 
+# A key set in the user's environment after Windows started is missing from processes the
+# desktop starts (Explorer keeps its old environment). Read it from the user's settings.
+foreach ($name in @('ANTHROPIC_API_KEY')) {
+    if (-not [Environment]::GetEnvironmentVariable($name, 'Process')) {
+        $v = [Environment]::GetEnvironmentVariable($name, 'User')
+        if ($v) { [Environment]::SetEnvironmentVariable($name, $v, 'Process') }
+    }
+}
+
 if (-not (Test-Port 8790)) {
     if (-not (Test-Path $python)) { throw "No Python environment at $python. See README: Setting up." }
     Start-Process cmd.exe -WindowStyle Minimized -WorkingDirectory $root -ArgumentList '/k', "title Rambleboard service && `"$python`" `"$(Join-Path $root 'server\app.py')`""
