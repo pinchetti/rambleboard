@@ -1,5 +1,8 @@
 import type { Op } from './types'
 
+/** A ref that names an item by its text (slice 14), from a quoted end of a link or also line. */
+export const TEXT_REF = 'text:'
+
 export type ParseResult = { ok: true; op: Op } | { ok: false; error: string }
 
 interface Token {
@@ -51,9 +54,9 @@ export function tokenize(line: string): Token[] | null {
 }
 
 const REF = /^#(\d+|new\d+)$/i
-/** Anything a line can point at: items (#3), aliases (#new1), shapes (S2), links (L1), cards (C1), slides (P1). */
-const ANY_REF = /^(#\d+|#new\d+|[slcp]\d+)$/i
-export const VERBS = ['add', 'category', 'move', 'rename', 'merge', 'tick', 'untick', 'remove', 'title', 'node', 'label', 'link', 'template'] as const
+/** Anything a line can point at: items (#3), aliases (#new1), shapes (S2), links (L1), relations (R1), cards (C1), slides (P1). */
+const ANY_REF = /^(#\d+|#new\d+|[slcpr]\d+)$/i
+export const VERBS = ['add', 'category', 'move', 'rename', 'merge', 'tick', 'untick', 'remove', 'title', 'node', 'label', 'link', 'template', 'also'] as const
 /** Verbs only the thinking partner may use (slice 12). The scribe's lines with these are refused. */
 export const PARTNER_VERBS = ['slide', 'copy', 'insight', 'lens', 'suggest', 'card'] as const
 /** An item anywhere in the deck: #3 or #new1 on the open slide, P1#3 on slide P1. */
@@ -67,6 +70,14 @@ const normDeckItem = (v: string) => {
 
 function isRef(t: Token | undefined): t is Token {
   return !!t && !t.quoted && REF.test(t.v)
+}
+/** An item end of also: #3, #new1 or its exact text in quotes. */
+function itemEnd(t: Token | undefined): t is Token {
+  if (!t) return false
+  return t.quoted ? !!t.v.trim() : REF.test(t.v)
+}
+function endRef(t: Token): string {
+  return t.quoted ? TEXT_REF + t.v.trim() : t.v.toLowerCase()
 }
 function isAnyRef(t: Token | undefined): t is Token {
   return !!t && !t.quoted && ANY_REF.test(t.v)
@@ -229,6 +240,12 @@ export function parseOp(line: string, opts: { partner?: boolean } = {}): ParseRe
       return { ok: true, op: { kind: verb, ref: t[0].v.toLowerCase() } }
     }
     case 'remove': {
+      // remove #3 from "NATO": the item leaves one of its extra categories (people only).
+      if (isRef(t[0]) && t[1] && !t[1].quoted && t[1].v.toLowerCase() === 'from') {
+        const category = textArg(t[2], true)
+        if (!category || t.length > 3) return bad('expected: remove #3 from "Category"')
+        return { ok: true, op: { kind: 'leave', ref: t[0].v.toLowerCase(), category } }
+      }
       if (!isAnyRef(t[0]) || t.length > 1) return bad('expected one id like #4 or S2')
       return { ok: true, op: { kind: 'remove', ref: normRef(t[0].v) } }
     }
@@ -256,13 +273,24 @@ export function parseOp(line: string, opts: { partner?: boolean } = {}): ParseRe
       if (!text || rest.length > 2) return bad('expected "label"')
       return { ok: true, op: { kind: 'label', ref: normRef(rest[0].v), text, icon } }
     }
+    case 'also': {
+      // also #3 in "NATO"
+      // The item may also be named by its exact text: also "Germany" in "NATO".
+      if (!itemEnd(t[0]) || !t[1] || t[1].quoted || t[1].v.toLowerCase() !== 'in') return bad('expected: also #3 in "Category"')
+      const category = textArg(t[2], true)
+      if (!category || t.length > 3) return bad('expected: also #3 in "Category"')
+      return { ok: true, op: { kind: 'also', ref: endRef(t[0]), category } }
+    }
     case 'link': {
       // link S1 -> S2 "label"   (also accepts "to" instead of "->")
-      if (!isAnyRef(t[0]) || !t[1] || !['->', 'to', '→'].includes(t[1].v.toLowerCase()) || !isAnyRef(t[2]))
+      // Items may also be named by their exact text: link "Saudi Arabia" -> "Germany" "sells oil to".
+      const end = (x: Token | undefined) => !!x && (x.quoted ? !!x.v.trim() : ANY_REF.test(x.v))
+      if (!end(t[0]) || !t[1] || t[1].quoted || !['->', 'to', '→'].includes(t[1].v.toLowerCase()) || !end(t[2]))
         return bad('expected: link S1 -> S2 "label"')
       const label = t[3] ? textArg(t[3]) : undefined
       if (t.length > 4 || (t[3] && !label)) return bad('expected an optional "label" at the end')
-      return { ok: true, op: { kind: 'link', from: normRef(t[0].v), to: normRef(t[2].v), label: label ?? undefined } }
+      const ref = (x: Token) => (x.quoted ? TEXT_REF + x.v.trim() : normRef(x.v))
+      return { ok: true, op: { kind: 'link', from: ref(t[0]), to: ref(t[2]), label: label ?? undefined } }
     }
     case 'template': {
       const key = textArg(t[0], true)

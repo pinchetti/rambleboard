@@ -1,5 +1,5 @@
-import type { Board } from './types'
-import { itemsInOrder, shownText } from './board'
+import type { Board, Item } from './types'
+import { alsoIn, itemsInOrder, shownText } from './board'
 
 /** The same items as the mind map, as a grouped checklist. */
 export class ListView {
@@ -27,10 +27,11 @@ export class ListView {
       h2.addEventListener('click', () => this.onSelect(`cat:${c.key}`))
       sec.append(h2)
       const ul = doc.createElement('ul')
-      for (const { item: it, depth } of items) {
+      const row = (it: Item, depth: number, also: boolean) => {
         const li = doc.createElement('li')
         li.dataset.key = it.id
         if (it.link) li.classList.add('linked')
+        if (also) li.classList.add('also')
         if (depth > 1) li.style.marginLeft = `${(depth - 1) * 28}px`
         if (!this.seen.has(it.id)) li.classList.add('new')
         if (it.ticked) li.classList.add('ticked')
@@ -55,10 +56,32 @@ export class ListView {
         const id = doc.createElement('span')
         id.className = 'id'
         id.textContent = it.id
-        li.append(box, text, id)
+        li.append(box, text)
+        if (also) {
+          const tag = doc.createElement('span')
+          tag.className = 'also-tag'
+          tag.textContent = 'also'
+          li.append(tag)
+        }
+        li.append(id)
         li.addEventListener('click', () => this.onSelect(it.id))
         ul.append(li)
+        // Relations show under the item they start from (slice 14), in its own category only.
+        if (!also)
+          for (const r of board.relations ?? []) {
+            if (r.from !== it.id) continue
+            const to = board.items.find((x) => x.id === r.to)
+            if (!to) continue
+            const rel = doc.createElement('li')
+            rel.className = 'rel'
+            rel.dataset.for = r.id
+            if (depth > 0) rel.style.marginLeft = `${depth * 28 + 4}px`
+            rel.textContent = `${r.label || 'relates to'} → ${to.text}`
+            ul.append(rel)
+          }
       }
+      for (const { item: it, depth } of items) row(it, depth, false)
+      for (const it of alsoIn(board, c.key)) row(it, 1, true)
       sec.append(ul)
       wrap.append(sec)
     }

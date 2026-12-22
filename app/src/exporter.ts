@@ -1,7 +1,7 @@
 import css from './style.css?raw'
-import type { Board } from './types'
+import type { Board, Item } from './types'
 import { sandboxed } from './cards'
-import { itemsInOrder } from './board'
+import { alsoIn, itemsInOrder } from './board'
 
 export function download(name: string, blob: Blob): void {
   const a = document.createElement('a')
@@ -61,17 +61,34 @@ export async function exportPng(svgEl: SVGSVGElement, name = 'board', extraCss =
   download(`rambleboard-${name}-${stamp()}.png`, blob)
 }
 
-/** Everything in one file that opens offline: map, checklist, canvas, cards (sandboxed). */
-export function exportHtml(board: Board, mapSvg: SVGSVGElement, canvasSvg: SVGSVGElement, extraCss = ''): void {
-  const cat = (k: string) => board.categories.find((c) => c.key === k)?.name ?? k
-  const list = board.categories
+/**
+ * The checklist part of the export: each heading with its items (nested, ticked), items that
+ * also belong to it marked "also", and each relation under the item it starts from (slice 14).
+ */
+export function listHtml(board: Board): string {
+  const li = (i: Item, depth: number, also: boolean) =>
+    `<li class="${i.ticked ? 'ticked' : ''}"${depth > 1 ? ` style="margin-left:${(depth - 1) * 28}px"` : ''}><span class="tickbox">${i.ticked ? '✓' : ''}</span><span class="text">${esc(i.text)}</span>${also ? '<span class="also">also</span>' : ''}</li>` +
+    (also
+      ? ''
+      : (board.relations ?? [])
+          .filter((r) => r.from === i.id)
+          .map((r) => {
+            const to = board.items.find((x) => x.id === r.to)
+            return to ? `<li class="rel" style="margin-left:${depth * 28 + 4}px">${esc(r.label || 'relates to')} → ${esc(to.text)}</li>` : ''
+          })
+          .join(''))
+  return board.categories
     .map((c) => {
-      const items = itemsInOrder(board, c.key)
-      return `<section><h2>${esc(c.name)}</h2><ul>${items
-        .map(({ item: i, depth }) => `<li class="${i.ticked ? 'ticked' : ''}"${depth > 1 ? ` style="margin-left:${(depth - 1) * 28}px"` : ''}><span class="tickbox">${i.ticked ? '✓' : ''}</span><span class="text">${esc(i.text)}</span></li>`)
-        .join('')}</ul></section>`
+      const own = itemsInOrder(board, c.key).map(({ item, depth }) => li(item, depth, false))
+      const shared = alsoIn(board, c.key).map((item) => li(item, 1, true))
+      return `<section><h2>${esc(c.name)}</h2><ul>${[...own, ...shared].join('')}</ul></section>`
     })
     .join('')
+}
+
+/** Everything in one file that opens offline: map, checklist, canvas, cards (sandboxed). */
+export function exportHtml(board: Board, mapSvg: SVGSVGElement, canvasSvg: SVGSVGElement, extraCss = ''): void {
+  const list = listHtml(board)
   const hasCanvas = board.shapes.length > 0
   const cards = board.cards
     .filter((c) => c.status === 'ready')
@@ -103,6 +120,5 @@ h3{font-family:var(--hand);font-size:22px;margin:24px 0 8px}
 ${hasCanvas ? `<h3>Drawing</h3><div class="x-svg">${standaloneSvg(canvasSvg, 1200, 675, extraCss)}</div>` : ''}
 ${cards ? `<h3>Cards</h3>${cards}` : ''}
 </div></body></html>`
-  void cat
   download(`rambleboard-${stamp()}.html`, new Blob([doc], { type: 'text/html' }))
 }

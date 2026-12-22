@@ -54,6 +54,12 @@ cd app && npm run dev                          # the board, http://127.0.0.1:518
 - [ ] Cyberpunk: blocky letters, straight lines with right-angle turns, a dark skyline. Check it reads on the Zoom share; if not, use Offload Clinic for the session.
 - [ ] After some rambling, click **Icons** (or say "Board, icons on"): words with an emoji become it. Click again (or "Board, words") for words. `Z` is not affected.
 
+**Connections (slice 14)**
+- [ ] In room mode say "my online shop uses the same mailing list as the newsletter, and the newsletter is part of marketing and admin". Expect separate items with a curved, labelled arrow between them, and a dashed line from Newsletter to Admin. Nothing already on the map moves.
+- [ ] Type `link #1 -> #2 "uses"` and `also #1 in "Admin"`, then `remove R1` and `remove #1 from "Admin"`. `L` shows the item under both headings (marked *also*) and the relation under its first item.
+- [ ] Say "Board, show this as a graph" (or pick **Graph**). Headings spread out, members cluster round them; an item in two groups sits between them. Add one more item: the rest only shift a little. Check the labels read on the Zoom share.
+- [ ] If the scribe draws links nobody said, switch to **Scribe** only for intake and remove them with `remove R2`; note the speech for tuning.
+
 **Cards**
 - [ ] Say "Board, show me how a context window fills up" (or **Card…**). A placeholder appears at once; the card arrives in 10–40 seconds.
 - [ ] **Card library** puts a ready-made card up instantly. Use these for anything you know you'll want; generated cards are the backup, not the plan.

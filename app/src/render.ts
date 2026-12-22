@@ -2,6 +2,7 @@ import type { Board } from './types'
 import { AnimQueue, TICK_MS, type Task } from './anim'
 import { drawn, drawTask, svg, undrawn, writeTask, markLink } from './hand'
 import { mindmapLayout, type Pos } from './layout'
+import { graphLayout, type XY as GraphXY } from './graph'
 import { TEMPLATES, columnsLayout, gridLayout, sequenceLayout, treeLayout, type LayoutCat, type TreeNode } from './templates'
 import { allInOrder, itemsInOrder, shownText } from './board'
 import { HIGHLIGHTERS, NOTE_COLOURS, connector, connectorDown, headingMode, highlightRing, lineMode, postIt, rake, roughEllipse, roughRect, seedOf, speechBubble, tickPath, traceDown, underline } from './rough'
@@ -37,7 +38,7 @@ interface NodeView {
   bubble?: boolean
   tail?: { x: 1 | -1; up: boolean }
   /** How the line from the parent arrives in a hierarchy (top to bottom); unset: from the side. */
-  link?: 'down' | 'rake'
+  link?: 'down' | 'rake' | 'straight'
   tick?: SVGPathElement
   conn?: SVGPathElement
   parent: string | null
@@ -63,6 +64,14 @@ export class MindMapRenderer {
   /** Item ids in order, when the template is a process or timeline. */
   private sequence: string[] = []
   private seqKind: 'arrow' | 'line' = 'arrow'
+  /** Slice 14: lines to an item's extra headings, and relations between items, over any layout. */
+  private relLayer: SVGGElement
+  /** Relation labels sit above the boxes, so a box never hides one. */
+  private labelLayer: SVGGElement
+  private members = new Map<string, { el: SVGPathElement; item: string; cat: string }>()
+  private rels = new Map<string, { el: SVGPathElement; tag: SVGGElement; pill: SVGRectElement; text: SVGTextElement; from: string; to: string }>()
+  /** The Graph view's last positions (centres), so the next layout starts from them. */
+  private graphPrev: Map<string, GraphXY> | undefined
   private nodeLayer: SVGGElement
   private measureEl: SVGTextElement
   private view = { x: -600, y: -320, w: 1200, h: 640 }
@@ -75,6 +84,8 @@ export class MindMapRenderer {
   constructor(private root: SVGSVGElement) {
     this.connLayer = svg('g', { class: 'conns' })
     this.flowLayer = svg('g', { class: 'flows' })
+    this.relLayer = svg('g', { class: 'rels' })
+    this.labelLayer = svg('g', { class: 'rel-labels' })
     const defs = svg('defs')
     const marker = svg('marker', { id: 'rb-arrow', viewBox: '0 0 10 10', refX: '9', refY: '5', markerWidth: '7', markerHeight: '7', orient: 'auto-start-reverse' })
     marker.append(svg('path', { d: 'M 1 1 L 9 5 L 1 9', class: 'flow-head' }))
@@ -85,7 +96,7 @@ export class MindMapRenderer {
     root.append(defs)
     this.nodeLayer = svg('g', { class: 'nodes' })
     this.measureEl = svg('text', { class: 'measure', x: '-9999', y: '-9999' })
-    root.append(this.connLayer, this.flowLayer, this.nodeLayer, this.measureEl)
+    root.append(this.connLayer, this.flowLayer, this.relLayer, this.nodeLayer, this.labelLayer, this.measureEl)
     root.addEventListener('pointerdown', (e) => {
       if (e.target === root) this.onSelect(null)
     })
@@ -234,6 +245,14 @@ export class MindMapRenderer {
     this.nodes.clear()
     for (const f of this.flows) f.remove()
     this.flows = []
+    for (const m of this.members.values()) m.el.remove()
+    this.members.clear()
+    for (const r of this.rels.values()) {
+      r.el.remove()
+      r.tag.remove()
+    }
+    this.rels.clear()
+    this.graphPrev = undefined
     this.selected = null
   }
 
@@ -357,7 +376,8 @@ export class MindMapRenderer {
     })
 
     // In a hierarchy an item hangs off its parent item; elsewhere every item hangs off its category.
-    const tree = (TEMPLATES[board.template] ?? TEMPLATES.mindmap).shape === 'tree'
+    const shape = (TEMPLATES[board.template] ?? TEMPLATES.mindmap).shape
+    const tree = shape === 'tree' || shape === 'graph'
     const ids = new Set(board.items.map((i) => i.id))
     for (const it of board.items) {
       live.add(it.id)
@@ -386,14 +406,137 @@ export class MindMapRenderer {
       n.g.classList.toggle('unplaced', !p)
       if (p) this.setTarget(n, p, now, pos.get('root'))
     }
+    this.syncExtras(board, instant)
+    this.drawExtras()
     this.fitCamera()
+  }
+
+  // ── memberships and relations (slice 14) ─────────────────────────────
+
+  /** Make or drop the lines for extra headings and relations to match the board. */
+  private syncExtras(board: Board, instant: boolean): void {
+    const appear = (el: SVGPathElement) => {
+      if (instant || this.queue.reduced) drawn(el)
+      else {
+        undrawn(el)
+        this.queue.push(drawTask(() => el))
+      }
+    }
+    const colourOf = new Map(board.categories.map((c, i) => [c.key, HIGHLIGHTERS[i % HIGHLIGHTERS.length]]))
+    const wantM = new Set<string>()
+    for (const it of board.items)
+      for (const k of it.also ?? []) {
+        const key = `${it.id} cat:${k}`
+        wantM.add(key)
+        let m = this.members.get(key)
+        if (!m) {
+          const el = svg('path', { class: 'member', pathLength: '1', 'data-for': key })
+          this.relLayer.prepend(el)
+          m = { el, item: it.id, cat: `cat:${k}` }
+          this.members.set(key, m)
+          appear(el)
+        }
+        m.el.style.setProperty('--member', colourOf.get(k) ?? 'currentColor')
+      }
+    for (const [k, m] of this.members) if (!wantM.has(k)) (m.el.remove(), this.members.delete(k))
+
+    const wantR = new Set<string>()
+    for (const r of board.relations ?? []) {
+      wantR.add(r.id)
+      let v = this.rels.get(r.id)
+      if (!v) {
+        const el = svg('path', { class: 'rel', pathLength: '1', 'data-for': r.id, 'marker-end': 'url(#rb-arrow)' })
+        const tag = svg('g', { class: 'rel-label', 'data-for': r.id })
+        const pill = svg('rect', { rx: '9', ry: '9', height: '20' })
+        const text = svg('text', { 'text-anchor': 'middle', y: '4.5' })
+        tag.append(pill, text)
+        this.relLayer.append(el)
+        this.labelLayer.append(tag)
+        v = { el, tag, pill, text, from: r.from, to: r.to }
+        this.rels.set(r.id, v)
+        appear(el)
+      }
+      v.from = r.from
+      v.to = r.to
+      if (v.text.textContent !== r.label) {
+        v.text.textContent = r.label
+        this.measureEl.setAttribute('class', 'measure rel-label')
+        this.measureEl.textContent = r.label
+        const tw = r.label ? this.measureEl.getComputedTextLength() + 16 : 0
+        v.pill.setAttribute('width', tw.toFixed(1))
+        v.pill.setAttribute('x', (-tw / 2).toFixed(1))
+      }
+      v.tag.style.display = r.label ? '' : 'none'
+    }
+    for (const [k, v] of this.rels) if (!wantR.has(k)) (v.el.remove(), v.tag.remove(), this.rels.delete(k))
+  }
+
+  /** A node's box centre and half size, where it is now. */
+  private box(n: NodeView): { x: number; y: number; hw: number; hh: number } {
+    return { x: this.midX(n), y: n.cur.y, hw: n.w / 2, hh: this.halfH(n) }
+  }
+
+  /** Where the line from the middle of box `b` towards (tx, ty) leaves its edge, plus a gap. */
+  private edge(b: { x: number; y: number; hw: number; hh: number }, tx: number, ty: number, gap: number): XY {
+    const dx = tx - b.x, dy = ty - b.y
+    if (!dx && !dy) return { x: b.x, y: b.y }
+    const s = Math.min(dx ? (b.hw + gap) / Math.abs(dx) : Infinity, dy ? (b.hh + gap) / Math.abs(dy) : Infinity)
+    return { x: b.x + dx * Math.min(s, 1), y: b.y + dy * Math.min(s, 1) }
+  }
+
+  private drawExtras(): void {
+    for (const m of this.members.values()) {
+      const a = this.nodes.get(m.item), c = this.nodes.get(m.cat)
+      const off = !a || !c || a.g.classList.contains('unplaced') || c.g.classList.contains('unplaced')
+      m.el.style.display = off ? 'none' : ''
+      if (off) continue
+      const ba = this.box(a), bc = this.box(c)
+      const p = this.edge(ba, bc.x, bc.y, 2), q = this.edge(bc, ba.x, ba.y, 2)
+      m.el.setAttribute('d', `M ${p.x.toFixed(1)} ${p.y.toFixed(1)} L ${q.x.toFixed(1)} ${q.y.toFixed(1)}`)
+    }
+    for (const r of this.rels.values()) {
+      const a = this.nodes.get(r.from), b = this.nodes.get(r.to)
+      const off = !a || !b || a.g.classList.contains('unplaced') || b.g.classList.contains('unplaced')
+      r.el.style.display = off ? 'none' : ''
+      r.tag.style.visibility = off ? 'hidden' : ''
+      if (off) continue
+      const ba = this.box(a), bb = this.box(b)
+      // Bowed outwards, away from the title, so it doesn't lie along the tree's lines or vanish
+      // between two neighbours in one column.
+      const mx = (ba.x + bb.x) / 2, my = (ba.y + bb.y) / 2
+      const dx = bb.x - ba.x, dy = bb.y - ba.y
+      const len = Math.hypot(dx, dy) || 1
+      const bow = Math.max(36, Math.min(90, len * 0.35))
+      const title = this.nodes.get('root')?.cur ?? { x: 0, y: 0 }
+      const nx = -dy / len, ny = dx / len
+      const far = (k: number) => Math.hypot(mx + nx * k - title.x, my + ny * k - title.y)
+      const sgn = far(bow) >= far(-bow) ? 1 : -1
+      // Across a column the bow also has to clear the boxes' own width.
+      const clear = Math.abs(dx) < Math.max(ba.hw, bb.hw) ? Math.max(ba.hw, bb.hw) * 0.9 : 0
+      const cx = mx + nx * sgn * (bow + clear), cy = my + ny * sgn * (bow + clear)
+      const p = this.edge(ba, cx, cy, 3), q = this.edge(bb, cx, cy, 6)
+      r.el.setAttribute('d', `M ${p.x.toFixed(1)} ${p.y.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${q.x.toFixed(1)} ${q.y.toFixed(1)}`)
+      const lx = 0.25 * p.x + 0.5 * cx + 0.25 * q.x, ly = 0.25 * p.y + 0.5 * cy + 0.25 * q.y
+      r.tag.setAttribute('transform', `translate(${lx.toFixed(1)} ${ly.toFixed(1)})`)
+    }
   }
 
   /** Positions for the board's template. Nodes left out (e.g. headers in a process) are hidden. */
   private layout(board: Board): Map<string, Pos> {
     const t = TEMPLATES[board.template] ?? TEMPLATES.mindmap
-    this.root.classList.toggle('flat', t.shape !== 'radial' && t.shape !== 'tree')
+    this.root.classList.toggle('flat', t.shape !== 'radial' && t.shape !== 'tree' && t.shape !== 'graph')
     this.sequence = []
+    if (t.shape === 'graph') {
+      const w = (key: string) => this.nodes.get(key)?.w ?? 0
+      const centres = graphLayout(board, w, this.graphPrev)
+      this.graphPrev = centres
+      const pos = new Map<string, Pos>()
+      for (const [k, c] of centres) {
+        const item = k.startsWith('#')
+        pos.set(k, { x: item ? c.x - w(k) / 2 : c.x, y: c.y, side: 1, link: k === 'root' ? undefined : 'straight' })
+      }
+      return pos
+    }
     if (t.shape === 'radial') {
       return mindmapLayout(
         board.categories.map((c) => {
@@ -520,6 +663,11 @@ export class MindMapRenderer {
         n.conn.setAttribute('d', connectorDown(this.midX(p), p.cur.y + this.halfH(p), this.midX(n), n.cur.y - this.halfH(n)))
         continue
       }
+      if (n.link === 'straight') {
+        const a = this.box(p), b = this.box(n)
+        n.conn.setAttribute('d', `M ${a.x.toFixed(1)} ${a.y.toFixed(1)} L ${b.x.toFixed(1)} ${b.y.toFixed(1)}`)
+        continue
+      }
       if (n.link === 'rake') {
         n.conn.setAttribute('d', rake(this.leftX(p) + 8, p.cur.y + this.halfH(p), n.cur.x, n.cur.y))
         continue
@@ -530,6 +678,7 @@ export class MindMapRenderer {
       n.conn.setAttribute('d', connector(a.x, a.y, b.x, b.y))
     }
     this.drawFlows()
+    this.drawExtras()
     const k = this.queue.reduced ? 1 : Math.min(1, dt / 250)
     const v = this.view, tg = this.target
     if (Math.abs(v.x - tg.x) + Math.abs(v.y - tg.y) + Math.abs(v.w - tg.w) + Math.abs(v.h - tg.h) > 0.5) {
